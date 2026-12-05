@@ -1,0 +1,50 @@
+# Keeps the free Supabase project from pausing after 7 idle days by making a
+# tiny read every 3 days. Needs two repository secrets:
+#   SUPABASE_URL       e.g. https://<project-ref>.supabase.co
+#   SUPABASE_ANON_KEY  the project's anon (public) key
+name: Supabase keep-alive
+
+on:
+  schedule:
+    # 14:00 UTC on every 3rd day of the month (1, 4, 7, ...)
+    - cron: "0 14 */3 * *"
+  workflow_dispatch:
+
+permissions:
+  actions: write
+  contents: read
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Read one row from Supabase
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
+        run: |
+          if [ -z "$SUPABASE_URL" ] || [ -z "$SUPABASE_ANON_KEY" ]; then
+            echo "::error::Add the SUPABASE_URL and SUPABASE_ANON_KEY repository secrets."
+            exit 1
+          fi
+          status=$(curl -sS -o /dev/null -w "%{http_code}" \
+            --retry 3 --retry-delay 10 \
+            "$SUPABASE_URL/rest/v1/programs?select=id&limit=1" \
+            -H "apikey: $SUPABASE_ANON_KEY" \
+            -H "Authorization: Bearer $SUPABASE_ANON_KEY")
+          echo "Supabase answered HTTP $status"
+          if [ "$status" -ge 400 ]; then
+            echo "::error::Supabase ping failed (HTTP $status). The project may be paused."
+            exit 1
+          fi
+
+      # GitHub turns off scheduled workflows in public repos after 60 days with
+      # no commits. Re-enabling this workflow each run keeps it on.
+      - name: Keep this schedule enabled
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api -X PUT \
+            "repos/${{ github.repository }}/actions/workflows/supabase-keepalive.yml/enable" \
+            || echo "Could not re-enable the workflow; it will still run until GitHub's 60-day limit."
