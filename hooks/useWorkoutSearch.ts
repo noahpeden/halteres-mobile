@@ -1,4 +1,5 @@
 import { useCallback, useState } from "react";
+import { ensureAIConsent } from "@/lib/ai/aiConsent";
 import { API_BASE } from "@/lib/api/getApiUrl";
 import { supabase } from "@/lib/supabase/client";
 
@@ -45,6 +46,9 @@ export function useWorkoutSearch() {
       if (!session?.access_token) {
         throw new Error("Not authenticated");
       }
+
+      // Apple 5.1.2(i): the search text goes to an AI provider for matching.
+      await ensureAIConsent();
 
       const response = await fetch(`${API_BASE}/api/search-workouts`, {
         method: "POST",

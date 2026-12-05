@@ -6,6 +6,7 @@ import { useEffect } from "react";
 import { View } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { PaperProvider } from "react-native-paper";
+import AIConsentModal from "@/components/ai/AIConsentModal";
 import { AuthProvider } from "@/components/providers/AuthProvider";
 import { QueryProvider } from "@/components/providers/QueryProvider";
 import { fontAssets, palette, paperTheme } from "@/lib/theme";
@@ -42,6 +43,7 @@ export default function RootLayout() {
               <Stack.Screen name="(auth)" />
               <Stack.Screen name="(athlete)" />
             </Stack>
+            <AIConsentModal />
             <StatusBar style="dark" />
           </AuthProvider>
         </QueryProvider>

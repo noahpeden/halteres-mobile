@@ -8,6 +8,11 @@ import {
   Text,
 } from "react-native-paper";
 import { AuthContext } from "@/components/providers/AuthProvider";
+import {
+  AIConsentDeclinedError,
+  ensureAIConsent,
+  hasAIConsent,
+} from "@/lib/ai/aiConsent";
 import { API_BASE } from "@/lib/api/getApiUrl";
 import { palette } from "@/lib/theme";
 
@@ -42,7 +47,11 @@ export default function AIFeedbackCard({
 
   useEffect(() => {
     if (autoGenerate && !feedback && !loading) {
-      generateFeedback();
+      // Only auto-generate if the athlete already agreed; never pop the
+      // consent prompt without them tapping something.
+      hasAIConsent().then((ok) => {
+        if (ok) generateFeedback();
+      });
     }
   }, [autoGenerate, feedback]);
 
@@ -69,6 +78,17 @@ export default function AIFeedbackCard({
     setError(null);
 
     try {
+      // Apple 5.1.2(i): ask before training data goes to the AI provider.
+      try {
+        await ensureAIConsent();
+      } catch (consentErr) {
+        if (consentErr instanceof AIConsentDeclinedError) {
+          setError(consentErr.message);
+          return;
+        }
+        throw consentErr;
+      }
+
       const response = await fetch(`${API_BASE}/api/ai-feedback`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
