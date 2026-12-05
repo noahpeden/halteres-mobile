@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { supabase } from "@/lib/supabase/client";
 import { API_BASE } from "@/lib/api/getApiUrl";
+import { AIConsentDeclinedError, ensureAIConsent } from "@/lib/ai/aiConsent";
 import type { Workout } from "./useProgramWorkoutsMobile";
 
 type EnhancedWorkout = {
@@ -198,6 +199,16 @@ export function useWorkout(workoutId: string) {
 
       if (!session?.access_token) {
         return { success: false, error: "Not authenticated" };
+      }
+
+      // Apple 5.1.2(i): ask before training data goes to the AI provider.
+      try {
+        await ensureAIConsent();
+      } catch (consentErr) {
+        if (consentErr instanceof AIConsentDeclinedError) {
+          return { success: false, error: consentErr.message };
+        }
+        throw consentErr;
       }
 
       const response = await fetch(`${API_BASE}/api/enhance-workout`, {

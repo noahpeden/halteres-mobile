@@ -38,6 +38,7 @@ import { AuthContext } from "@/components/providers/AuthProvider";
 import { AppText } from "@/components/ui/AppText";
 import { Screen } from "@/components/ui/Screen";
 import { useAthleteProfile } from "@/hooks/useAthleteProfile";
+import { ensureAIConsent, useAIConsentStore } from "@/lib/ai/aiConsent";
 import { apiClient } from "@/lib/api/client";
 import { supabase } from "@/lib/supabase/client";
 import { palette, SUPPORT_EMAIL, SUPPORT_MAILTO } from "@/lib/theme";
@@ -208,6 +209,37 @@ export default function ProfileScreen() {
 
   const handleEditProfile = () => {
     setEditModalVisible(true);
+  };
+
+  // AI data consent (Apple 5.1.2(i)): show the current answer and let the
+  // athlete withdraw it or give it here.
+  const aiConsentStatus = useAIConsentStore((s) => s.status);
+  const loadAIConsent = useAIConsentStore((s) => s.load);
+  const revokeAIConsent = useAIConsentStore((s) => s.revoke);
+
+  useEffect(() => {
+    loadAIConsent();
+  }, [loadAIConsent]);
+
+  const handleAIConsentPress = () => {
+    if (aiConsentStatus === "granted") {
+      Alert.alert(
+        "Stop sharing with AI?",
+        "Halteres won't send your training details to its AI provider. You'll be asked again the next time you have the AI write or review a session.",
+        [
+          { text: "Keep sharing", style: "cancel" },
+          {
+            text: "Stop sharing",
+            style: "destructive",
+            onPress: () => {
+              revokeAIConsent();
+            },
+          },
+        ],
+      );
+    } else {
+      ensureAIConsent().catch(() => undefined);
+    }
   };
 
   const canDelete = deleteConfirmText.trim().toUpperCase() === "DELETE";
@@ -516,6 +548,18 @@ export default function ProfileScreen() {
             left={(props) => <List.Icon {...props} icon="account-edit" />}
             right={() => <ChevronRight size={20} color="#666" />}
             onPress={handleEditProfile}
+            style={styles.listItem}
+          />
+          <List.Item
+            title="AI data sharing"
+            description={
+              aiConsentStatus === "granted"
+                ? "On. Tap to stop sharing your training details with the AI."
+                : "Off. Tap to review what the AI uses."
+            }
+            left={(props) => <List.Icon {...props} icon="shield-account" />}
+            right={() => <ChevronRight size={20} color="#666" />}
+            onPress={handleAIConsentPress}
             style={styles.listItem}
           />
           {/* Switch Gym removed - gym membership UI not available in B2C */}

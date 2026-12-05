@@ -1,5 +1,6 @@
 import { useCallback, useRef, useState } from "react";
 import { athleteFacingError } from "@/lib/api/athleteFacingError";
+import { ensureAIConsent } from "@/lib/ai/aiConsent";
 import { API_BASE } from "@/lib/api/getApiUrl";
 import { createSSEClientWithPost } from "@/lib/api/sseClient";
 import { dayNameToNumber, equipmentList } from "@/lib/constants/programConfig";
@@ -136,6 +137,9 @@ export function useTwoPhaseGeneration(programId: string) {
           if (!session?.access_token) {
             throw new Error("No authentication token");
           }
+
+          // Apple 5.1.2(i): ask before training data goes to the AI provider.
+          await ensureAIConsent();
 
           // Convert equipment IDs to labels
           const selectedEquipmentNames = formData.equipment
@@ -349,6 +353,9 @@ export function useTwoPhaseGeneration(programId: string) {
         if (!session?.access_token) {
           throw new Error("No authentication token");
         }
+
+        // Apple 5.1.2(i): ask before training data goes to the AI provider.
+        await ensureAIConsent();
 
         const requestBody: EnhanceWeekRequest = {
           programId,

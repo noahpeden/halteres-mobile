@@ -29,6 +29,7 @@ import {
   TVDisplayMode,
   useTVDisplay,
 } from "@/components/tv-display";
+import { hasAIConsent } from "@/lib/ai/aiConsent";
 import { API_BASE } from "@/lib/api/getApiUrl";
 import { supabase } from "@/lib/supabase/client";
 import { palette } from "@/lib/theme";
@@ -192,19 +193,21 @@ export default function WorkoutDetailScreen() {
       setShowPRCelebration(true);
     }
 
-    // Auto-trigger AI feedback generation in the background
-    try {
-      fetch(`${API_BASE}/api/ai-feedback`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          workoutResultId: result.id,
-          userId: user?.id,
-        }),
-      }).catch(() => {}); // Fire and forget
-    } catch {
-      // Silently fail - feedback generation is non-critical
-    }
+    // Auto-trigger AI feedback generation in the background, but only if the
+    // athlete has already agreed to AI processing (Apple 5.1.2(i)).
+    hasAIConsent()
+      .then((ok) => {
+        if (!ok) return;
+        return fetch(`${API_BASE}/api/ai-feedback`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            workoutResultId: result.id,
+            userId: user?.id,
+          }),
+        });
+      })
+      .catch(() => {}); // Fire and forget: feedback is non-critical
   };
 
   if (loading) {

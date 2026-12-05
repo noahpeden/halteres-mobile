@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { supabase } from '@/lib/supabase/client';
+import { ensureAIConsent } from '@/lib/ai/aiConsent';
 import { API_BASE } from '@/lib/api/getApiUrl';
 
 type FeedbackRating = 'thumbs_up' | 'thumbs_down';
@@ -88,6 +89,9 @@ export function useTemplateFeedback(workoutId: string, gymId?: string) {
         setError('Not authenticated');
         return { success: false, error: 'Not authenticated' };
       }
+
+      // Apple 5.1.2(i): feedback notes go to an AI provider for matching.
+      await ensureAIConsent();
 
       const response = await fetch(`${API_BASE}/api/workout-feedback/template`, {
         method: 'POST',
@@ -222,6 +226,9 @@ export function useResultFeedback(workoutResultId: string, gymId?: string) {
         setError('Not authenticated');
         return { success: false, error: 'Not authenticated' };
       }
+
+      // Apple 5.1.2(i): feedback notes go to an AI provider for matching.
+      await ensureAIConsent();
 
       const response = await fetch(`${API_BASE}/api/workout-feedback/result`, {
         method: 'POST',

@@ -10,6 +10,7 @@ import { useContext, useEffect, useState } from "react";
 import { StyleSheet, TouchableOpacity, View } from "react-native";
 import { ActivityIndicator, Surface, Text } from "react-native-paper";
 import { AuthContext } from "@/components/providers/AuthProvider";
+import { hasAIConsent, useAIConsentStore } from "@/lib/ai/aiConsent";
 import { API_BASE } from "@/lib/api/getApiUrl";
 import { palette } from "@/lib/theme";
 
@@ -30,12 +31,21 @@ export default function WeeklyTrendsCard() {
   const [loading, setLoading] = useState(true);
   const [expanded, setExpanded] = useState(false);
 
+  const aiConsentStatus = useAIConsentStore((s) => s.status);
+
   useEffect(() => {
     fetchTrends();
-  }, [user?.id]);
+  }, [user?.id, aiConsentStatus]);
 
   const fetchTrends = async () => {
     if (!user?.id) {
+      setLoading(false);
+      return;
+    }
+
+    // Weekly trends are written by an AI provider; skip them (and hide the
+    // card) until the athlete has agreed (Apple 5.1.2(i)).
+    if (!(await hasAIConsent())) {
       setLoading(false);
       return;
     }

@@ -1,5 +1,6 @@
 import { useCallback, useState } from "react";
 import { athleteFacingError } from "@/lib/api/athleteFacingError";
+import { ensureAIConsent } from "@/lib/ai/aiConsent";
 import { API_BASE } from "@/lib/api/getApiUrl";
 import { supabase } from "@/lib/supabase/client";
 
@@ -42,6 +43,9 @@ export function useEnhanceProgram() {
         if (!session?.access_token) {
           throw new Error("Not authenticated");
         }
+
+        // Apple 5.1.2(i): ask before training data goes to the AI provider.
+        await ensureAIConsent();
 
         console.log(
           "[Enhance] Starting enhancement with",
