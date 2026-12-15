@@ -1,7 +1,7 @@
 # Keeps the free Supabase project from pausing after 7 idle days by making a
-# tiny read every 3 days. Needs two repository secrets:
-#   SUPABASE_URL       e.g. https://<project-ref>.supabase.co
-#   SUPABASE_ANON_KEY  the project's anon (public) key
+# tiny read every 3 days. Needs the SUPABASE_ANON_KEY repository secret (the
+# project's anon public key). SUPABASE_URL is optional; the project URL is
+# built in.
 name: Supabase keep-alive
 
 on:
@@ -21,29 +21,41 @@ jobs:
     steps:
       - name: Read one row from Supabase
         env:
+          # The project URL is public (it ships inside the app), so it lives
+          # here. A SUPABASE_URL secret overrides it only if it looks right.
+          DEFAULT_SUPABASE_URL: https://vrmuakouskjbabedjhoc.supabase.co
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
         run: |
           # Tolerate values pasted from a .env file: drop quotes, carriage
           # returns, surrounding spaces and a trailing slash.
-          clean() { printf '%s' "$1" | tr -d '\r"'"'"'' | sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//'; }
-          SUPABASE_URL="$(clean "$SUPABASE_URL")"
-          SUPABASE_URL="${SUPABASE_URL%/}"
-          SUPABASE_ANON_KEY="$(clean "$SUPABASE_ANON_KEY")"
-          if [ -z "$SUPABASE_URL" ] || [ -z "$SUPABASE_ANON_KEY" ]; then
-            echo "::error::Add the SUPABASE_URL and SUPABASE_ANON_KEY repository secrets."
+          clean() { printf '%s' "$1" | tr -d '\r"'"'"'' | sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//' -e 's/^[A-Z_]*=//'; }
+          url="$(clean "$SUPABASE_URL")"
+          url="${url%/}"
+          case "$url" in
+            https://*.supabase.co) ;;
+            *.supabase.co) url="https://$url" ;;
+            "") url="$DEFAULT_SUPABASE_URL" ;;
+            *)
+              echo "::warning::The SUPABASE_URL secret isn't a https://<ref>.supabase.co address (${#url} characters), so the project's own URL is used instead."
+              url="$DEFAULT_SUPABASE_URL" ;;
+          esac
+          key="$(clean "$SUPABASE_ANON_KEY")"
+          if [ -z "$key" ]; then
+            echo "::error::Add the SUPABASE_ANON_KEY repository secret (the project's anon public key)."
             exit 1
           fi
-          case "$SUPABASE_URL" in
-            https://*.supabase.co) ;;
-            *) echo "::error::SUPABASE_URL should look like https://<project-ref>.supabase.co"; exit 1 ;;
-          esac
           status=$(curl -sS -o /dev/null -w "%{http_code}" \
             --retry 3 --retry-delay 10 \
-            "$SUPABASE_URL/rest/v1/programs?select=id&limit=1" \
-            -H "apikey: $SUPABASE_ANON_KEY" \
-            -H "Authorization: Bearer $SUPABASE_ANON_KEY")
+            "$url/rest/v1/programs?select=id&limit=1" \
+            -H "apikey: $key" \
+            -H "Authorization: Bearer $key")
           echo "Supabase answered HTTP $status"
+          case "$status" in
+            401|403)
+              echo "::error::Supabase rejected the SUPABASE_ANON_KEY secret (HTTP $status). Set it to the project's anon public key."
+              exit 1 ;;
+          esac
           if [ "$status" -ge 400 ]; then
             echo "::error::Supabase ping failed (HTTP $status). The project may be paused."
             exit 1
