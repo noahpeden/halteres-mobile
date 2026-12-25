@@ -31,9 +31,9 @@ export default function AthleteLayout() {
       }}
     >
       <Tabs.Screen name="home" options={{ title: "Today" }} />
-      <Tabs.Screen name="programs" options={{ title: "Write" }} />
-      <Tabs.Screen name="history" options={{ title: "Log" }} />
-      <Tabs.Screen name="profile" options={{ title: "You" }} />
+      <Tabs.Screen name="programs" options={{ title: "Programs" }} />
+      <Tabs.Screen name="history" options={{ title: "History" }} />
+      <Tabs.Screen name="profile" options={{ title: "Profile" }} />
       <Tabs.Screen name="feedback" options={{ href: null }} />
       <Tabs.Screen name="workout" options={{ href: null }} />
       <Tabs.Screen name="change-password" options={{ href: null }} />

@@ -1,6 +1,9 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useRouter } from "expo-router";
-import { ArrowLeft, PenLine } from "lucide-react-native";
+import { usePrograms } from "@/hooks/usePrograms";
+import { useCycleReview } from "@/hooks/useCycleReview";
+import { localDay, shiftDay } from "@/lib/trainingCalendar";
+import { ArrowLeft } from "lucide-react-native";
 import { useContext, useState } from "react";
 import { Controller, useForm } from "react-hook-form";
 import {
@@ -12,7 +15,7 @@ import {
   StyleSheet,
   View,
 } from "react-native";
-import { TextInput } from "react-native-paper";
+import { SegmentedButtons, Switch, TextInput } from "react-native-paper";
 import Animated, { FadeInDown } from "react-native-reanimated";
 import { AuthContext } from "@/components/providers/AuthProvider";
 import { AppText } from "@/components/ui/AppText";
@@ -20,23 +23,63 @@ import { HButton } from "@/components/ui/HButton";
 import { Screen } from "@/components/ui/Screen";
 import { useClients, useCreateClient } from "@/hooks/useClients";
 import { useCreateProgram } from "@/hooks/usePrograms";
-import { supabase } from "@/lib/supabase/client";
+
 import { palette } from "@/lib/theme";
 import {
   type ProgramInput,
   programSchema,
 } from "@/lib/validations/program.schema";
 
-/**
- * Creates a program for the current, self-coached athlete.
- * Entity creation stays internal — not surfaced as a coach/client feature.
- */
 export default function CreateProgramScreen() {
   const router = useRouter();
-  const { profile } = useContext(AuthContext);
+  const { profile, user, role } = useContext(AuthContext);
   const createProgram = useCreateProgram();
   const createClient = useCreateClient();
-  const { data: clients } = useClients();
+  const {
+    data: clients,
+    isLoading: loadingClients,
+    error: clientError,
+  } = useClients();
+  const {
+    data: programs,
+    isLoading: loadingPrograms,
+    error: programError,
+  } = usePrograms();
+  const [mode, setMode] = useState(role === "coach" ? "coach" : "athlete");
+  const [groupName, setGroupName] = useState("");
+  const [includeResults, setIncludeResults] = useState(false);
+  const coaching = mode === "coach";
+  const selfName = profile?.display_name || profile?.full_name || "Self";
+  const personalClients =
+    clients?.filter((client) => client.type === "CLIENT") || [];
+  const owner = coaching
+    ? clients?.find(
+        (client) => client.type === "CLASS" && client.name === groupName.trim(),
+      )
+    : (personalClients.find((client) => client.name === selfName) ??
+      (personalClients.length === 1 ? personalClients[0] : undefined));
+  const cycles =
+    programs?.filter((program) => owner && program.entity_id === owner.id) ??
+    [];
+  const previous = cycles
+    .filter(
+      (program) =>
+        program.calendar_data?.start_date &&
+        program.calendar_data.start_date.slice(0, 10) <= localDay(),
+    )
+    .sort((left, right) =>
+      (right.calendar_data?.start_date ?? "").localeCompare(
+        left.calendar_data?.start_date ?? "",
+      ),
+    )[0];
+  const lastDay = cycles
+    .map((program) => program.calendar_data?.end_date?.slice(0, 10) ?? "")
+    .filter((day) => /^\d{4}-\d{2}-\d{2}$/.test(day))
+    .sort()
+    .pop();
+  const startDay =
+    lastDay && lastDay >= localDay() ? shiftDay(lastDay, 1) : localDay();
+  const review = useCycleReview(user?.id, coaching ? undefined : previous?.id);
   const [isLoading, setIsLoading] = useState(false);
 
   const {
@@ -54,75 +97,32 @@ export default function CreateProgramScreen() {
     },
   });
 
-  const getOrCreateSelfEntityId = async (): Promise<string> => {
-    const existing = clients?.[0];
-    if (existing) return existing.id;
-
-    const name = profile?.display_name || profile?.full_name || "Self";
-    const created = await createClient.mutateAsync({ name, type: "CLIENT" });
-    return created.id;
-  };
-
-  const findActiveProgramForUser = async (): Promise<string | null> => {
-    const {
-      data: { user },
-    } = await supabase.auth.getUser();
-    if (!user) return null;
-
-    const { data: entities } = await supabase
-      .from("entities")
-      .select("id")
-      .eq("user_id", user.id)
-      .is("deleted_at", null);
-    const entityIds = (entities || []).map((e) => e.id);
-    if (entityIds.length === 0) return null;
-
-    const { data: programs } = await supabase
-      .from("programs")
-      .select("id, calendar_data, deleted_at")
-      .in("entity_id", entityIds)
-      .is("deleted_at", null)
-      .order("created_at", { ascending: false });
-
-    if (!programs || programs.length === 0) return null;
-
-    const todayStr = new Date().toISOString().split("T")[0];
-    const today = new Date(todayStr);
-
-    for (const p of programs as {
-      id: string;
-      calendar_data?: { start_date?: string; end_date?: string };
-    }[]) {
-      const cal = p.calendar_data || {};
-      const start = cal.start_date ? new Date(cal.start_date) : null;
-      const end = cal.end_date ? new Date(cal.end_date) : null;
-      if (start && end) {
-        const startD = new Date(start.toISOString().split("T")[0]);
-        const endD = new Date(end.toISOString().split("T")[0]);
-        if (today >= startD && today <= endD) {
-          return p.id;
-        }
-      }
-    }
-    return null;
-  };
-
   const onSubmit = async (data: ProgramInput) => {
     try {
       setIsLoading(true);
-      const activeProgramId = await findActiveProgramForUser();
-      if (activeProgramId) {
-        Alert.alert(
-          "You already have a live block",
-          "Opening it so you can keep writing.",
+      if (coaching && !groupName.trim())
+        throw new Error("Name the group to continue.");
+      if (clientError || programError)
+        throw new Error(
+          "Could not load existing programs. Reopen this screen to retry.",
         );
-        router.replace(`/(athlete)/programs/${activeProgramId}`);
-        return;
-      }
-      const selfEntityId = await getOrCreateSelfEntityId();
+      const entity =
+        owner ??
+        (await createClient.mutateAsync({
+          name: coaching ? groupName.trim() : selfName,
+          type: coaching ? "CLASS" : "CLIENT",
+        }));
       const result = await createProgram.mutateAsync({
         ...data,
-        client_id: selfEntityId,
+        client_id: entity.id,
+        start_date: startDay,
+        recent_training_history:
+          !coaching && includeResults ? review.data?.reference : undefined,
+        description: coaching
+          ? ["Plan for a coached group with scaling options.", data.description]
+              .filter(Boolean)
+              .join(" ")
+          : data.description,
         gym_id: null,
       });
 
@@ -150,7 +150,7 @@ export default function CreateProgramScreen() {
           <Pressable onPress={() => router.back()} style={styles.back}>
             <ArrowLeft size={22} color={palette.ink} />
           </Pressable>
-          <AppText variant="title">New block</AppText>
+          <AppText variant="title">New program</AppText>
           <View style={styles.back} />
         </View>
 
@@ -163,16 +163,70 @@ export default function CreateProgramScreen() {
             entering={FadeInDown.duration(280)}
             style={styles.hero}
           >
-            <View style={styles.heroMark}>
-              <PenLine size={28} color={palette.orange} strokeWidth={1.6} />
-            </View>
             <AppText variant="display" style={styles.heroTitle}>
-              Name the block.
+              Who’s training?
             </AppText>
-            <AppText variant="italic">
-              Weeks stay flexible in the writer — one week, eight, twelve, or a
-              full season. Next screen: generate the days.
+            <SegmentedButtons
+              value={mode}
+              onValueChange={(value) => {
+                setMode(value);
+                setIncludeResults(false);
+              }}
+              buttons={[
+                { value: "athlete", label: "I’m an athlete" },
+                { value: "coach", label: "I’m a coach" },
+              ]}
+            />
+            {coaching ? (
+              <TextInput
+                style={styles.input}
+                mode="outlined"
+                label="Group name"
+                value={groupName}
+                onChangeText={setGroupName}
+              />
+            ) : null}
+            <AppText style={{ marginTop: 14 }}>
+              Starts {new Date(startDay + "T12:00:00").toLocaleDateString()}.
+              You can change dates and equipment on the next screen.
             </AppText>
+            {!coaching && review.data ? (
+              <View
+                style={{
+                  marginTop: 16,
+                  padding: 16,
+                  gap: 8,
+                  borderRadius: 16,
+                  backgroundColor: palette.blueWash,
+                }}
+              >
+                <AppText variant="title">{previous?.name}</AppText>
+                <AppText variant="label">{review.data.summary}</AppText>
+                <AppText>{review.data.suggestion}</AppText>
+                <View
+                  style={{
+                    flexDirection: "row",
+                    gap: 10,
+                    alignItems: "center",
+                  }}
+                >
+                  <AppText style={{ flex: 1 }}>
+                    Include up to 12 recent scores in this program’s AI
+                    reference material
+                  </AppText>
+                  <Switch
+                    accessibilityLabel="Include prior results"
+                    value={includeResults}
+                    onValueChange={setIncludeResults}
+                  />
+                </View>
+              </View>
+            ) : null}
+            {!coaching && review.isError ? (
+              <AppText>
+                Previous results unavailable. You can still create a cycle.
+              </AppText>
+            ) : null}
           </Animated.View>
 
           <Animated.View
@@ -209,11 +263,28 @@ export default function CreateProgramScreen() {
             />
             <Controller
               control={control}
+              name="duration_weeks"
+              render={({ field: { value, onChange } }) => (
+                <View style={{ gap: 8, marginVertical: 8 }}>
+                  <AppText variant="label">Cycle length in weeks</AppText>
+                  <SegmentedButtons
+                    value={String(value)}
+                    onValueChange={(duration) => onChange(Number(duration))}
+                    buttons={[4, 8, 12].map((duration) => ({
+                      value: String(duration),
+                      label: String(duration),
+                    }))}
+                  />
+                </View>
+              )}
+            />
+            <Controller
+              control={control}
               name="description"
               render={({ field: { onChange, onBlur, value } }) => (
                 <TextInput
-                  label="What are you writing toward? (optional)"
-                  placeholder="Influences, equipment, how you like to train…"
+                  label="Training goals (optional)"
+                  placeholder="Bodybuilding, running, strength, mixed training…"
                   value={value}
                   onChangeText={onChange}
                   onBlur={onBlur}
@@ -231,9 +302,10 @@ export default function CreateProgramScreen() {
             style={styles.actions}
           >
             <HButton
-              label={isLoading ? "Opening writer…" : "Continue to writer"}
+              label={isLoading ? "Creating…" : "Set up training days"}
               onPress={handleSubmit(onSubmit)}
               loading={isLoading}
+              disabled={loadingClients || loadingPrograms || !user || isLoading}
               tone="orange"
             />
             <HButton
@@ -267,16 +339,6 @@ const styles = StyleSheet.create({
   },
   scroll: { padding: 22, paddingBottom: 40 },
   hero: { marginBottom: 22 },
-  heroMark: {
-    width: 64,
-    height: 64,
-    borderRadius: 22,
-    backgroundColor: palette.orangeWash,
-    alignItems: "center",
-    justifyContent: "center",
-    marginBottom: 16,
-    transform: [{ rotate: "-5deg" }],
-  },
   heroTitle: { marginBottom: 8 },
   form: {
     backgroundColor: palette.paperElevated,

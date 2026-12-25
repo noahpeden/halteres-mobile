@@ -1,3 +1,4 @@
+import { shiftDay } from "@/lib/trainingCalendar";
 import { useRouter } from "expo-router";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Alert, ScrollView, StyleSheet, View } from "react-native";
@@ -121,6 +122,7 @@ export function AIProgramWriter({ programId }: AIProgramWriterProps) {
   const hasSkeletonWorkouts = existingSkeletonWorkouts.length > 0;
 
   // Convert existing workouts to TwoPhaseWorkout format for SkeletonPreview
+  const [formState, setFormState] = useState<FormState>(defaultFormState);
   const workoutsForPreview = useMemo((): TwoPhaseWorkout[] => {
     if (skeletonWorkouts.length > 0) {
       return skeletonWorkouts;
@@ -161,7 +163,7 @@ export function AIProgramWriter({ programId }: AIProgramWriterProps) {
   }, [workouts, skeletonWorkouts, programId, formState?.startDate, program]);
 
   // Form state
-  const [formState, setFormState] = useState<FormState>(defaultFormState);
+
   const [isDirty, setIsDirty] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [showConfirmModal, setShowConfirmModal] = useState(false);
@@ -254,10 +256,15 @@ export function AIProgramWriter({ programId }: AIProgramWriterProps) {
   // Calculate end date when start date or weeks change
   useEffect(() => {
     if (formState.startDate && formState.numberOfWeeks) {
-      const start = new Date(formState.startDate);
-      const end = new Date(start);
-      end.setDate(start.getDate() + formState.numberOfWeeks * 7 - 1);
-      const endDateStr = end.toISOString().split("T")[0];
+      if (
+        !/^\d{4}-\d{2}-\d{2}$/.test(formState.startDate) ||
+        Number.isNaN(Date.parse(formState.startDate))
+      )
+        return;
+      const endDateStr = shiftDay(
+        formState.startDate,
+        formState.numberOfWeeks * 7 - 1,
+      );
       if (endDateStr !== formState.endDate) {
         setFormState((prev) => ({ ...prev, endDate: endDateStr }));
       }

@@ -19,13 +19,14 @@ const SHARED_DATA = [
 export default function AIConsentModal() {
   const visible = useAIConsentStore((s) => s.promptVisible);
   const respond = useAIConsentStore((s) => s.respond);
+  const promptId = useAIConsentStore((s) => s.promptId);
 
   return (
     <Modal
       visible={visible}
       animationType="slide"
       transparent
-      onRequestClose={() => respond(false)}
+      onRequestClose={() => respond(false, promptId)}
     >
       <View style={styles.backdrop}>
         <Surface style={styles.sheet} elevation={2}>
@@ -45,8 +46,8 @@ export default function AIConsentModal() {
               </Text>
             ))}
             <Text variant="bodyMedium" style={styles.body}>
-              Your name, email and password are not sent. You can withdraw
-              your OK anytime on the You tab.
+              Your choice applies to this session. You can turn sharing off
+              anytime in Profile.
             </Text>
             <Text
               variant="bodyMedium"
@@ -58,10 +59,10 @@ export default function AIConsentModal() {
             </Text>
           </ScrollView>
           <View style={styles.actions}>
-            <Button mode="text" onPress={() => respond(false)}>
+            <Button mode="text" onPress={() => respond(false, promptId)}>
               Not now
             </Button>
-            <Button mode="contained" onPress={() => respond(true)}>
+            <Button mode="contained" onPress={() => respond(true, promptId)}>
               I agree
             </Button>
           </View>

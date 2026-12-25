@@ -12,14 +12,14 @@ import { useAthleteProfile } from "@/hooks/useAthleteProfile";
 import { palette } from "@/lib/theme";
 
 type Profile = {
-  display_name?: string;
-  full_name?: string;
-  squat_1rm?: number;
-  deadlift_1rm?: number;
-  bench_1rm?: number;
-  mile_time?: string;
-  weight_kg?: number;
-  height_cm?: number;
+  display_name?: string | null;
+  full_name?: string | null;
+  squat_1rm?: number | null;
+  deadlift_1rm?: number | null;
+  bench_1rm?: number | null;
+  mile_time?: string | null;
+  weight_kg?: number | null;
+  height_cm?: number | null;
 };
 
 type Props = {
@@ -82,35 +82,35 @@ export default function AthleteOnboardingModal({
       case "welcome":
         return (
           <View style={styles.stepContent}>
-            <Text style={styles.welcomeEmoji}>✎</Text>
+            <Text style={styles.welcomeEmoji}>◎</Text>
             <Text variant="headlineMedium" style={styles.welcomeTitle}>
               Welcome to Halteres
             </Text>
             <Text variant="bodyMedium" style={styles.welcomeText}>
-              A training companion for people who already train. Write a
-              program, edit any day, log it.
+              Build your training cycle around your goals, schedule and
+              equipment.
             </Text>
 
             <Surface style={styles.featuresCard} elevation={1}>
               <Text variant="titleSmall" style={styles.featuresTitle}>
-                The loop
+                How it works
               </Text>
               <View style={styles.featureRow}>
                 <Check size={18} color={palette.green} />
                 <Text variant="bodyMedium" style={styles.featureText}>
-                  Today — what's on the floor
+                  See your sessions for the week
                 </Text>
               </View>
               <View style={styles.featureRow}>
                 <Check size={18} color={palette.green} />
                 <Text variant="bodyMedium" style={styles.featureText}>
-                  Write a program, then generate the days
+                  Adjust any workout with AI
                 </Text>
               </View>
               <View style={styles.featureRow}>
                 <Check size={18} color={palette.green} />
                 <Text variant="bodyMedium" style={styles.featureText}>
-                  Log the session while it's still in your hands
+                  Log results for your next cycle
                 </Text>
               </View>
             </Surface>
@@ -247,25 +247,24 @@ export default function AthleteOnboardingModal({
           <View style={styles.stepContent}>
             <Text style={styles.welcomeEmoji}>✓</Text>
             <Text variant="headlineMedium" style={styles.welcomeTitle}>
-              The page is open.
+              Ready to train
             </Text>
             <Text variant="bodyMedium" style={styles.welcomeText}>
-              Write a block, train the day, log the ink. That's the whole
-              product.
+              Create your first program or open an existing cycle.
             </Text>
 
             <Surface style={styles.tipsCard} elevation={1}>
               <Text variant="titleSmall" style={styles.tipsTitle}>
-                Keep it easy
+                Training tips
               </Text>
               <Text variant="bodySmall" style={styles.tipText}>
-                • Today is the home key — one thumb to log
+                • Open Today to train and log results
               </Text>
               <Text variant="bodySmall" style={styles.tipText}>
-                • Programs is the writer, not a coach inbox
+                • Use Programs to plan your next cycle
               </Text>
               <Text variant="bodySmall" style={styles.tipText}>
-                • Weeks are yours — don't lock yourself to eight
+                • Change equipment or session length with AI
               </Text>
               <Text variant="bodySmall" style={styles.tipText}>
                 • Stuck? noah@halteres.ai

@@ -75,6 +75,9 @@ export default function HistoryScreen() {
       setResults(
         (data || []).map((result) => ({
           ...result,
+          workout: Array.isArray(result.workout)
+            ? (result.workout[0] ?? null)
+            : result.workout,
           displayValue: formatResult(result),
         })),
       );
@@ -125,14 +128,14 @@ export default function HistoryScreen() {
   return (
     <Screen>
       <View style={styles.header}>
-        <AppText variant="eyebrow">The book</AppText>
+        <AppText variant="eyebrow">Training log</AppText>
         <AppText variant="display" style={styles.title}>
           History
         </AppText>
         <AppText variant="italic">
           {results.length
             ? `${results.length} session${results.length === 1 ? "" : "s"} logged.`
-            : "Nothing in ink yet."}
+            : "Log a workout to start tracking progress."}
         </AppText>
       </View>
 

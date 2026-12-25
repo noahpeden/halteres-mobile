@@ -1,32 +1,25 @@
 import { configureFonts, MD3LightTheme } from "react-native-paper";
 
-/**
- * Halteres mobile visual system — "training notebook"
- *
- * Same family as the web brand (Smart Blue / Helpful Orange / Thriving Green)
- * but rendered as a writer-first companion: warm paper, ink, literary serif
- * headlines, humanist sans UI. Not a gray iOS settings clone.
- */
 export const palette = {
-  ink: "#1A2332",
-  inkSoft: "#3D4A5C",
-  inkFaint: "#6B7787",
-  paper: "#F4EFE6",
-  paperElevated: "#FFFCF6",
-  paperSunken: "#EBE4D6",
-  rule: "#D9D0C0",
+  ink: "#16172D",
+  inkSoft: "#41445B",
+  inkFaint: "#60647C",
+  paper: "#F5F6FA",
+  paperElevated: "#FFFFFF",
+  paperSunken: "#E8EBF4",
+  rule: "#D9DDEC",
   margin: "#E8A07A",
-  blue: "#1771DC",
-  blueDeep: "#134E93",
-  blueMid: "#1A61B5",
-  blueLight: "#3682DE",
-  blueWash: "#DEEBFD",
-  orange: "#EA7F49",
-  orangeDeep: "#A75932",
-  orangeWash: "#FFF4ED",
-  green: "#2F7A62",
-  greenDeep: "#245C4A",
-  greenWash: "#E4F3ED",
+  blue: "#513BD4",
+  blueDeep: "#30218F",
+  blueMid: "#4431BA",
+  blueLight: "#7865EB",
+  blueWash: "#EAE7FF",
+  orange: "#513BD4",
+  orangeDeep: "#3525A4",
+  orangeWash: "#EAE7FF",
+  green: "#007961",
+  greenDeep: "#005744",
+  greenWash: "#D8F8EF",
   peach: "#F4C27A",
   peachDeep: "#BF9147",
   peachWash: "#FFF8EB",
@@ -89,10 +82,10 @@ export const brandColors = {
 };
 
 export const fonts = {
-  display: "Fraunces-SemiBold",
-  displayBold: "Fraunces-Bold",
-  displayRegular: "Fraunces-Regular",
-  displayItalic: "Fraunces-Italic",
+  display: "PlusJakartaSans-Bold",
+  displayBold: "PlusJakartaSans-Bold",
+  displayRegular: "PlusJakartaSans-Regular",
+  displayItalic: "PlusJakartaSans-Medium",
   ui: "PlusJakartaSans-Regular",
   uiMedium: "PlusJakartaSans-Medium",
   uiSemi: "PlusJakartaSans-SemiBold",
@@ -100,10 +93,6 @@ export const fonts = {
 };
 
 export const fontAssets = {
-  "Fraunces-Regular": require("../assets/fonts/Fraunces-Regular.ttf"),
-  "Fraunces-Italic": require("../assets/fonts/Fraunces-Italic.ttf"),
-  "Fraunces-SemiBold": require("../assets/fonts/Fraunces-SemiBold.ttf"),
-  "Fraunces-Bold": require("../assets/fonts/Fraunces-Bold.ttf"),
   "PlusJakartaSans-Regular": require("../assets/fonts/PlusJakartaSans-Regular.ttf"),
   "PlusJakartaSans-Medium": require("../assets/fonts/PlusJakartaSans-Medium.ttf"),
   "PlusJakartaSans-SemiBold": require("../assets/fonts/PlusJakartaSans-SemiBold.ttf"),
@@ -123,7 +112,7 @@ export const space = {
 export const radii = {
   sm: 10,
   md: 16,
-  lg: 22,
+  lg: 16,
   xl: 28,
   pill: 999,
 };
@@ -132,7 +121,7 @@ export const shadows = {
   card: {
     shadowColor: palette.ink,
     shadowOffset: { width: 0, height: 8 },
-    shadowOpacity: 0.07,
+    shadowOpacity: 0.035,
     shadowRadius: 18,
     elevation: 3,
   },

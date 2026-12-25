@@ -1,5 +1,5 @@
-import { useState } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { useState } from "react";
+import { StyleSheet, View } from "react-native";
 import {
   Button,
   Card,
@@ -10,9 +10,9 @@ import {
   Text,
   TextInput,
   useTheme,
-} from 'react-native-paper';
-import { ThumbsUp, ThumbsDown } from 'lucide-react-native';
-import { useResultFeedback } from '@/hooks/useWorkoutFeedback';
+} from "react-native-paper";
+import { ThumbsUp, ThumbsDown } from "lucide-react-native";
+import { useResultFeedback } from "@/hooks/useWorkoutFeedback";
 
 type ResultFeedbackCardProps = {
   workoutResultId: string;
@@ -41,18 +41,18 @@ export function ResultFeedbackCard({
   } = useResultFeedback(workoutResultId, gymId);
 
   const [showNotesDialog, setShowNotesDialog] = useState(false);
-  const [pendingRating, setPendingRating] = useState<'thumbs_up' | 'thumbs_down' | null>(
-    null
-  );
-  const [notes, setNotes] = useState(userFeedback?.notes || '');
+  const [pendingRating, setPendingRating] = useState<
+    "thumbs_up" | "thumbs_down" | null
+  >(null);
+  const [notes, setNotes] = useState(userFeedback?.notes || "");
 
   const isOwnResult = currentUserId === resultOwnerId;
-  const feedbackType = isOwnResult ? 'self_assessment' : 'coach_to_athlete';
+  const feedbackType = isOwnResult ? "self_assessment" : "coach_to_athlete";
 
-  const handleFeedback = async (rating: 'thumbs_up' | 'thumbs_down') => {
+  const handleFeedback = async (rating: "thumbs_up" | "thumbs_down") => {
     if (userFeedback?.rating === rating) {
       setPendingRating(rating);
-      setNotes(userFeedback?.notes || '');
+      setNotes(userFeedback?.notes || "");
       setShowNotesDialog(true);
       return;
     }
@@ -66,9 +66,9 @@ export function ResultFeedbackCard({
     setShowNotesDialog(false);
   };
 
-  const openNotesDialog = (rating: 'thumbs_up' | 'thumbs_down') => {
+  const openNotesDialog = (rating: "thumbs_up" | "thumbs_down") => {
     setPendingRating(rating);
-    setNotes(userFeedback?.notes || '');
+    setNotes(userFeedback?.notes || "");
     setShowNotesDialog(true);
   };
 
@@ -78,26 +78,30 @@ export function ResultFeedbackCard({
       <>
         <View style={styles.compactContainer}>
           <Text variant="labelSmall" style={styles.compactLabel}>
-            {isOwnResult ? 'How did it go?' : 'Feedback:'}
+            {isOwnResult ? "How did it go?" : "Feedback:"}
           </Text>
           <IconButton
             icon={() => (
               <ThumbsUp
                 size={16}
                 color={
-                  userFeedback?.rating === 'thumbs_up'
+                  userFeedback?.rating === "thumbs_up"
                     ? theme.colors.primary
                     : theme.colors.onSurfaceVariant
                 }
-                fill={userFeedback?.rating === 'thumbs_up' ? theme.colors.primary : 'none'}
+                fill={
+                  userFeedback?.rating === "thumbs_up"
+                    ? theme.colors.primary
+                    : "none"
+                }
               />
             )}
             size={28}
-            onPress={() => handleFeedback('thumbs_up')}
-            onLongPress={() => openNotesDialog('thumbs_up')}
+            onPress={() => handleFeedback("thumbs_up")}
+            onLongPress={() => openNotesDialog("thumbs_up")}
             style={[
               styles.compactButton,
-              userFeedback?.rating === 'thumbs_up' && {
+              userFeedback?.rating === "thumbs_up" && {
                 backgroundColor: `${theme.colors.primary}20`,
               },
             ]}
@@ -107,21 +111,23 @@ export function ResultFeedbackCard({
               <ThumbsDown
                 size={16}
                 color={
-                  userFeedback?.rating === 'thumbs_down'
+                  userFeedback?.rating === "thumbs_down"
                     ? theme.colors.error
                     : theme.colors.onSurfaceVariant
                 }
                 fill={
-                  userFeedback?.rating === 'thumbs_down' ? theme.colors.error : 'none'
+                  userFeedback?.rating === "thumbs_down"
+                    ? theme.colors.error
+                    : "none"
                 }
               />
             )}
             size={28}
-            onPress={() => handleFeedback('thumbs_down')}
-            onLongPress={() => openNotesDialog('thumbs_down')}
+            onPress={() => handleFeedback("thumbs_down")}
+            onLongPress={() => openNotesDialog("thumbs_down")}
             style={[
               styles.compactButton,
-              userFeedback?.rating === 'thumbs_down' && {
+              userFeedback?.rating === "thumbs_down" && {
                 backgroundColor: `${theme.colors.error}20`,
               },
             ]}
@@ -148,7 +154,7 @@ export function ResultFeedbackCard({
     <>
       <Card style={styles.card} mode="outlined">
         <Card.Title
-          title={isOwnResult ? '🎯 Self Assessment' : '🏋️ Feedback'}
+          title={isOwnResult ? "🎯 Self Assessment" : "🏋️ Feedback"}
           titleVariant="titleSmall"
         />
         <Card.Content>
@@ -160,13 +166,13 @@ export function ResultFeedbackCard({
                   styles.feedbackEmoji,
                   {
                     color:
-                      userFeedback.rating === 'thumbs_up'
+                      userFeedback.rating === "thumbs_up"
                         ? theme.colors.primary
                         : theme.colors.error,
                   },
                 ]}
               >
-                {userFeedback.rating === 'thumbs_up' ? '👍' : '👎'}
+                {userFeedback.rating === "thumbs_up" ? "👍" : "👎"}
               </Text>
               {userFeedback.notes && (
                 <Text variant="bodySmall" style={styles.feedbackNotes}>
@@ -180,10 +186,10 @@ export function ResultFeedbackCard({
           <View style={styles.feedbackRow}>
             <Text variant="bodySmall" style={styles.prompt}>
               {userFeedback
-                ? 'Change your rating:'
+                ? "Change your rating:"
                 : isOwnResult
-                ? 'How did this workout go?'
-                : 'How did this workout go?'}
+                  ? "How did this workout go?"
+                  : "How did this workout go?"}
             </Text>
             <View style={styles.buttons}>
               <IconButton
@@ -191,22 +197,24 @@ export function ResultFeedbackCard({
                   <ThumbsUp
                     size={20}
                     color={
-                      userFeedback?.rating === 'thumbs_up'
+                      userFeedback?.rating === "thumbs_up"
                         ? theme.colors.primary
                         : theme.colors.onSurfaceVariant
                     }
                     fill={
-                      userFeedback?.rating === 'thumbs_up' ? theme.colors.primary : 'none'
+                      userFeedback?.rating === "thumbs_up"
+                        ? theme.colors.primary
+                        : "none"
                     }
                   />
                 )}
                 size={36}
-                onPress={() => handleFeedback('thumbs_up')}
-                onLongPress={() => openNotesDialog('thumbs_up')}
+                onPress={() => handleFeedback("thumbs_up")}
+                onLongPress={() => openNotesDialog("thumbs_up")}
                 loading={loading}
                 style={[
                   styles.iconButton,
-                  userFeedback?.rating === 'thumbs_up' && {
+                  userFeedback?.rating === "thumbs_up" && {
                     backgroundColor: `${theme.colors.primary}20`,
                   },
                 ]}
@@ -216,22 +224,24 @@ export function ResultFeedbackCard({
                   <ThumbsDown
                     size={20}
                     color={
-                      userFeedback?.rating === 'thumbs_down'
+                      userFeedback?.rating === "thumbs_down"
                         ? theme.colors.error
                         : theme.colors.onSurfaceVariant
                     }
                     fill={
-                      userFeedback?.rating === 'thumbs_down' ? theme.colors.error : 'none'
+                      userFeedback?.rating === "thumbs_down"
+                        ? theme.colors.error
+                        : "none"
                     }
                   />
                 )}
                 size={36}
-                onPress={() => handleFeedback('thumbs_down')}
-                onLongPress={() => openNotesDialog('thumbs_down')}
+                onPress={() => handleFeedback("thumbs_down")}
+                onLongPress={() => openNotesDialog("thumbs_down")}
                 loading={loading}
                 style={[
                   styles.iconButton,
-                  userFeedback?.rating === 'thumbs_down' && {
+                  userFeedback?.rating === "thumbs_down" && {
                     backgroundColor: `${theme.colors.error}20`,
                   },
                 ]}
@@ -253,13 +263,13 @@ export function ResultFeedbackCard({
                       styles.feedbackEmoji,
                       {
                         color:
-                          fb.rating === 'thumbs_up'
+                          fb.rating === "thumbs_up"
                             ? theme.colors.primary
                             : theme.colors.error,
                       },
                     ]}
                   >
-                    {fb.rating === 'thumbs_up' ? '👍' : '👎'}
+                    {fb.rating === "thumbs_up" ? "👍" : "👎"}
                   </Text>
                   <View style={styles.coachFeedbackText}>
                     {fb.from_user?.display_name && (
@@ -309,29 +319,29 @@ function NotesDialog({
 }: {
   visible: boolean;
   onDismiss: () => void;
-  rating: 'thumbs_up' | 'thumbs_down' | null;
+  rating: "thumbs_up" | "thumbs_down" | null;
   notes: string;
   setNotes: (notes: string) => void;
   onSubmit: () => void;
   loading: boolean;
   isOwnResult: boolean;
-  theme: ReturnType<typeof useTheme>;
+  theme: import("react-native-paper").MD3Theme;
 }) {
   return (
     <Portal>
       <Dialog visible={visible} onDismiss={onDismiss}>
         <Dialog.Title>
-          {rating === 'thumbs_up' ? '👍' : '👎'} Add Notes
+          {rating === "thumbs_up" ? "👍" : "👎"} Add Notes
         </Dialog.Title>
         <Dialog.Content>
           <Text variant="bodyMedium" style={styles.dialogText}>
             {isOwnResult
-              ? rating === 'thumbs_up'
-                ? 'What went well in this workout?'
-                : 'What was challenging or could be improved?'
-              : rating === 'thumbs_up'
-              ? 'What went well in this workout?'
-              : 'What could be improved in this workout?'}
+              ? rating === "thumbs_up"
+                ? "What went well in this workout?"
+                : "What was challenging or could be improved?"
+              : rating === "thumbs_up"
+                ? "What went well in this workout?"
+                : "What could be improved in this workout?"}
           </Text>
           <TextInput
             mode="outlined"
@@ -350,7 +360,7 @@ function NotesDialog({
             onPress={onSubmit}
             loading={loading}
             buttonColor={
-              rating === 'thumbs_up' ? theme.colors.primary : theme.colors.error
+              rating === "thumbs_up" ? theme.colors.primary : theme.colors.error
             }
           >
             Submit
@@ -366,8 +376,8 @@ const styles = StyleSheet.create({
     marginVertical: 8,
   },
   existingFeedback: {
-    flexDirection: 'row',
-    alignItems: 'center',
+    flexDirection: "row",
+    alignItems: "center",
     marginBottom: 12,
     gap: 8,
   },
@@ -376,20 +386,20 @@ const styles = StyleSheet.create({
   },
   feedbackNotes: {
     flex: 1,
-    fontStyle: 'italic',
+    fontStyle: "italic",
     opacity: 0.8,
   },
   feedbackRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
   },
   prompt: {
     flex: 1,
     opacity: 0.7,
   },
   buttons: {
-    flexDirection: 'row',
+    flexDirection: "row",
     gap: 4,
   },
   iconButton: {
@@ -403,8 +413,8 @@ const styles = StyleSheet.create({
     opacity: 0.6,
   },
   coachFeedbackItem: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
+    flexDirection: "row",
+    alignItems: "flex-start",
     gap: 8,
     marginBottom: 8,
   },
@@ -412,14 +422,14 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   coachName: {
-    fontWeight: '600',
+    fontWeight: "600",
   },
   coachNotes: {
     opacity: 0.8,
   },
   compactContainer: {
-    flexDirection: 'row',
-    alignItems: 'center',
+    flexDirection: "row",
+    alignItems: "center",
     gap: 4,
   },
   compactLabel: {

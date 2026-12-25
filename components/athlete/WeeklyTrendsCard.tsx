@@ -1,3 +1,4 @@
+import { HButton } from "@/components/ui/HButton";
 import {
   ChevronDown,
   ChevronUp,
@@ -10,7 +11,7 @@ import { useContext, useEffect, useState } from "react";
 import { StyleSheet, TouchableOpacity, View } from "react-native";
 import { ActivityIndicator, Surface, Text } from "react-native-paper";
 import { AuthContext } from "@/components/providers/AuthProvider";
-import { hasAIConsent, useAIConsentStore } from "@/lib/ai/aiConsent";
+import { ensureAIConsent, hasAIConsent, useAIConsentStore } from "@/lib/ai/aiConsent";
 import { API_BASE } from "@/lib/api/getApiUrl";
 import { palette } from "@/lib/theme";
 
@@ -26,7 +27,7 @@ type WeeklyTrends = {
 };
 
 export default function WeeklyTrendsCard() {
-  const { user } = useContext(AuthContext);
+  const { user, session } = useContext(AuthContext);
   const [trends, setTrends] = useState<WeeklyTrends | null>(null);
   const [loading, setLoading] = useState(true);
   const [expanded, setExpanded] = useState(false);
@@ -34,26 +35,28 @@ export default function WeeklyTrendsCard() {
   const aiConsentStatus = useAIConsentStore((s) => s.status);
 
   useEffect(() => {
-    fetchTrends();
+    setTrends(null);
+    void fetchTrends();
   }, [user?.id, aiConsentStatus]);
 
   const fetchTrends = async () => {
-    if (!user?.id) {
+    if (!session?.access_token || !user?.id) {
       setLoading(false);
       return;
     }
 
     // Weekly trends are written by an AI provider; skip them (and hide the
     // card) until the athlete has agreed (Apple 5.1.2(i)).
-    if (!(await hasAIConsent())) {
+    if (!hasAIConsent(user.id)) {
       setLoading(false);
       return;
     }
 
     try {
+      setLoading(true);
       const res = await fetch(`${API_BASE}/api/athlete/weekly-trends`, {
         headers: {
-          Authorization: `Bearer ${user.id}`,
+          Authorization: `Bearer ${session.access_token}`,
         },
       });
       const data = await res.json();
@@ -82,7 +85,16 @@ export default function WeeklyTrendsCard() {
   }
 
   if (!trends) {
-    return null;
+    return (
+      <HButton
+        tone="ghost"
+        label="Get weekly AI insights"
+        onPress={() => {
+          if (hasAIConsent(user?.id)) void fetchTrends();
+          else void ensureAIConsent(user?.id).catch(() => undefined);
+        }}
+      />
+    );
   }
 
   if (!trends.hasData) {

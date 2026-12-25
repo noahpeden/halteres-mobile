@@ -203,7 +203,7 @@ export function useWorkout(workoutId: string) {
 
       // Apple 5.1.2(i): ask before training data goes to the AI provider.
       try {
-        await ensureAIConsent();
+        await ensureAIConsent(session.user.id);
       } catch (consentErr) {
         if (consentErr instanceof AIConsentDeclinedError) {
           return { success: false, error: consentErr.message };

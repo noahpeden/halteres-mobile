@@ -1,3 +1,4 @@
+import { useAIConsentStore } from "@/lib/ai/aiConsent";
 import type { Session, User } from "@supabase/supabase-js";
 import {
   createContext,
@@ -124,6 +125,7 @@ export function AuthProvider({ children }: PropsWithChildren) {
   useEffect(() => {
     // Get initial session
     supabase.auth.getSession().then(({ data: { session } }) => {
+      useAIConsentStore.getState().setAccount(session?.user.id);
       setSession(session);
       setUser(session?.user ?? null);
       setIsLoading(false);
@@ -139,6 +141,7 @@ export function AuthProvider({ children }: PropsWithChildren) {
     const {
       data: { subscription },
     } = supabase.auth.onAuthStateChange((_event, session) => {
+      useAIConsentStore.getState().setAccount(session?.user.id);
       setSession(session);
       setUser(session?.user ?? null);
       setIsLoading(false);
@@ -213,6 +216,7 @@ export function AuthProvider({ children }: PropsWithChildren) {
   };
 
   const signOut = async () => {
+    useAIConsentStore.getState().revoke();
     const { error } = await supabase.auth.signOut();
     if (error) throw error;
   };

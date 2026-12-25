@@ -3,6 +3,7 @@ import { z } from "zod";
 export const programSchema = z.object({
   name: z.string().min(1, "Program name is required"),
   description: z.string().optional(),
+  start_date: z.string().optional(),
   duration_weeks: z
     .number()
     .min(1, "Duration must be at least 1 week")

@@ -214,12 +214,8 @@ export default function ProfileScreen() {
   // AI data consent (Apple 5.1.2(i)): show the current answer and let the
   // athlete withdraw it or give it here.
   const aiConsentStatus = useAIConsentStore((s) => s.status);
-  const loadAIConsent = useAIConsentStore((s) => s.load);
   const revokeAIConsent = useAIConsentStore((s) => s.revoke);
 
-  useEffect(() => {
-    loadAIConsent();
-  }, [loadAIConsent]);
 
   const handleAIConsentPress = () => {
     if (aiConsentStatus === "granted") {
@@ -255,23 +251,12 @@ export default function ProfileScreen() {
     setDeleteSubmitting(true);
     setDeleteError(null);
     try {
-      // Try primary delete endpoint
-      try {
-        await apiClient.post("/api/delete-account");
-      } catch (primaryErr) {
-        // Try fallback deactivate endpoint
-        try {
-          await apiClient.post("/api/deactivate-account");
-        } catch (fallbackErr) {
-          // Try HTTP DELETE as a last resort
-          try {
-            await apiClient.delete("/api/delete-account");
-          } catch (finalErr) {
-            throw primaryErr;
-          }
-        }
-      }
-
+      const response = await apiClient.post<{ deleted: boolean }>(
+        "/api/mobile/delete-account",
+        { confirmation: "DELETE" },
+      );
+      if (!response.deleted) throw new Error("Deletion could not be verified.");
+      revokeAIConsent();
       setDeleteModalVisible(false);
       Alert.alert("Account Deleted", "Your account has been deleted.", [
         {
@@ -285,11 +270,8 @@ export default function ProfileScreen() {
           },
         },
       ]);
-    } catch (e: any) {
-      const message =
-        (e && e.message) ||
-        "We couldn't delete your account. Please try again.";
-      setDeleteError(message);
+    } catch {
+      setDeleteError("Deletion could not be confirmed. Your linked web subscription may have been canceled or some data removed. Please contact support before retrying.");
     } finally {
       setDeleteSubmitting(false);
     }
@@ -410,7 +392,7 @@ export default function ProfileScreen() {
               <Surface style={styles.emptyCard} elevation={1}>
                 <Trophy size={48} color={palette.inkFaint} />
                 <Text variant="titleMedium" style={styles.emptyTitle}>
-                  No marks in the book yet
+                  No personal records yet
                 </Text>
                 <Text variant="bodySmall" style={styles.emptyText}>
                   Log a result and we'll keep the best.
@@ -528,7 +510,7 @@ export default function ProfileScreen() {
         {/* AI Insights Quick Link */}
         <Surface style={styles.insightsCard} elevation={1}>
           <List.Item
-            title="Notes from the writer"
+            title="Workout feedback"
             description="How the last sessions actually felt"
             left={() => (
               <View style={styles.insightsIcon}>
@@ -562,7 +544,16 @@ export default function ProfileScreen() {
             onPress={handleAIConsentPress}
             style={styles.listItem}
           />
-          {/* Switch Gym removed - gym membership UI not available in B2C */}
+          <List.Item
+            title="Privacy policy"
+            onPress={() =>
+              Linking.openURL("https://halteres.ai/privacy-policy")
+            }
+          />
+          <List.Item
+            title="Terms of use"
+            onPress={() => Linking.openURL("https://halteres.ai/terms")}
+          />
         </View>
 
         {/* Danger Zone - Delete Account */}
@@ -759,8 +750,9 @@ export default function ProfileScreen() {
               showsVerticalScrollIndicator={false}
             >
               <Text style={styles.dangerBody}>
-                This will permanently delete your account and associated data.
-                This action cannot be undone.
+                This permanently deletes your account and associated data and
+                cancels any linked web subscription. This action cannot be
+                undone.
               </Text>
               <Text style={styles.confirmLabel}>Type DELETE to confirm:</Text>
               <TextInput

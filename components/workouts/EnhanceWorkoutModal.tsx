@@ -48,6 +48,10 @@ export function EnhanceWorkoutModal({
   );
 
   const suggestionChips = [
+    "Hotel gym",
+    "Only two athletes",
+    "My lats are sore",
+    "30 minutes",
     "Make it harder",
     "Make it easier",
     "Add more volume",
@@ -89,29 +93,29 @@ export function EnhanceWorkoutModal({
         ]}
       >
         <Text variant="headlineSmall" style={styles.title}>
-          Enhance Workout
+          Adapt with AI
         </Text>
 
         {!enhancedWorkout ? (
-          <>
+          <ScrollView keyboardShouldPersistTaps="handled">
             <Text variant="bodyMedium" style={styles.description}>
-              Describe how you'd like to modify this workout. The AI will
-              consider your training methodology and available equipment.
+              Tell us about your time, equipment or group. Compare the new
+              session with the original before saving.
             </Text>
 
             <TextInput
-              label="Enhancement Instructions"
+              label="What changed?"
               value={instructions}
               onChangeText={setInstructions}
               mode="outlined"
               multiline
               numberOfLines={4}
-              placeholder="e.g., Make it more challenging, add core work, reduce rest times..."
+              placeholder="I have dumbbells and 25 minutes…"
               style={styles.input}
             />
 
             <Text variant="labelMedium" style={styles.suggestionsLabel}>
-              Quick suggestions:
+              Try a change
             </Text>
             <View style={styles.chipsContainer}>
               {suggestionChips.map((suggestion) => (
@@ -143,7 +147,7 @@ export function EnhanceWorkoutModal({
                 disabled={!instructions.trim() || isEnhancing}
                 loading={isEnhancing}
               >
-                Enhance
+                Preview
               </Button>
             </View>
 
@@ -155,7 +159,7 @@ export function EnhanceWorkoutModal({
                 </Text>
               </View>
             )}
-          </>
+          </ScrollView>
         ) : (
           <>
             <View style={styles.previewToggle}>
