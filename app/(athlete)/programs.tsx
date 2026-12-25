@@ -30,14 +30,14 @@ export default function AthleteProgramsScreen() {
   return (
     <Screen>
       <View style={styles.header}>
-        <AppText variant="eyebrow">Your notebook</AppText>
+        <AppText variant="eyebrow">Training cycles</AppText>
         <AppText variant="display" style={styles.title}>
           Programs
         </AppText>
         <AppText variant="italic">
           {programs?.length
-            ? `${programs.length} block${programs.length === 1 ? "" : "s"} in ink.`
-            : "Write the next block. Length is yours — one week or a full season."}
+            ? `${programs.length} block${programs.length === 1 ? "" : "s"} saved`
+            : "Plan your training around your schedule."}
         </AppText>
       </View>
 
@@ -53,7 +53,7 @@ export default function AthleteProgramsScreen() {
         showsVerticalScrollIndicator={false}
       >
         <HButton
-          label="Write a program"
+          label="Create program"
           tone="orange"
           icon={<PenLine size={16} color={palette.white} />}
           onPress={handleCreateProgram}
@@ -71,14 +71,14 @@ export default function AthleteProgramsScreen() {
           </View>
         ) : (
           <HCard accent="orange">
-            <AppText variant="title">A blank page.</AppText>
+            <AppText variant="title">Your first cycle</AppText>
             <AppText variant="body" style={{ marginTop: 8 }}>
-              Name a block, pick your days, generate the sessions. Edit any day.
-              No coach in the loop.
+              Choose a goal and your training days. You can adjust any session
+              as you go.
             </AppText>
             <View style={{ marginTop: 16 }}>
               <HButton
-                label="Start the first one"
+                label="Get started"
                 tone="ink"
                 onPress={handleCreateProgram}
               />

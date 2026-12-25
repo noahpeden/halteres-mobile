@@ -1,5 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useAuth } from "./useAuth";
 import { supabase } from "@/lib/supabase/client";
+import { localDay, shiftDay } from "@/lib/trainingCalendar";
 import { apiClient } from "@/lib/api/client";
 import type { ProgramInput } from "@/lib/validations/program.schema";
 import { equipmentList } from "@/lib/constants/programConfig";
@@ -29,6 +31,7 @@ export type SessionDetails = {
 };
 
 export type Program = {
+  gym_id?: string;
   id: string;
   name: string;
   description?: string;
@@ -54,8 +57,10 @@ export type Program = {
 };
 
 export function usePrograms() {
+  const { user: account } = useAuth();
   return useQuery<Program[]>({
-    queryKey: ["programs"],
+    queryKey: ["programs", account?.id],
+    enabled: Boolean(account),
     queryFn: async () => {
       const {
         data: { user },
@@ -118,17 +123,12 @@ export function useCreateProgram() {
   const queryClient = useQueryClient();
 
   return useMutation({
-    mutationFn: async (data: ProgramInput | (ProgramInput & Record<string, any>)) => {
-      console.log(
-        "[useCreateProgram] Starting program creation with data:",
-        data,
-      );
-
+    mutationFn: async (
+      data: ProgramInput | (ProgramInput & Record<string, any>),
+    ) => {
       const {
         data: { user },
       } = await supabase.auth.getUser();
-
-      console.log("[useCreateProgram] User:", user?.id);
 
       if (!user) {
         throw new Error("Not authenticated");
@@ -139,18 +139,14 @@ export function useCreateProgram() {
         throw new Error("Missing athlete");
       }
 
-      // Get today's date in ISO format for start date
-      const today = new Date().toISOString().split("T")[0];
-
-      // Calculate end date
-      const endDate = new Date(today);
-      endDate.setDate(endDate.getDate() + data.duration_weeks * 7 - 1);
-      const endDateStr = endDate.toISOString().split("T")[0];
+      const today = data.start_date || localDay();
+      const endDateStr = shiftDay(today, data.duration_weeks * 7 - 1);
 
       // Derive calendar fields
       const durationWeeks = data.duration_weeks;
       const daysOfWeekNames: string[] =
-        (data as any).days_of_week_names && Array.isArray((data as any).days_of_week_names)
+        (data as any).days_of_week_names &&
+        Array.isArray((data as any).days_of_week_names)
           ? ((data as any).days_of_week_names as string[])
           : ["Monday", "Wednesday", "Friday"];
       const daysPerWeek = daysOfWeekNames.length;
@@ -202,11 +198,6 @@ export function useCreateProgram() {
         },
       };
 
-      console.log(
-        "[useCreateProgram] Inserting program into Supabase:",
-        programData,
-      );
-
       const { data: program, error } = await supabase
         .from("programs")
         .insert(programData)
@@ -217,8 +208,6 @@ export function useCreateProgram() {
         console.error("[useCreateProgram] Supabase error:", error);
         throw error;
       }
-
-      console.log("[useCreateProgram] Program created successfully:", program);
 
       return program;
     },
@@ -265,4 +254,3 @@ export function useDeleteProgram() {
     },
   });
 }
-

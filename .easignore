@@ -7,3 +7,17 @@ node_modules/
 
 # Environment variables
 .env*
+
+.git/
+.expo/
+.claude/
+tmp-screenshots/
+dist/
+*.p8
+*.p12
+*.mobileprovision
+google-service-account.json
+
+# Keep internal documentation and preview images out of remote builds
+docs/
+*.md

@@ -45,7 +45,7 @@ export function useEnhanceProgram() {
         }
 
         // Apple 5.1.2(i): ask before training data goes to the AI provider.
-        await ensureAIConsent();
+        await ensureAIConsent(session.user.id);
 
         console.log(
           "[Enhance] Starting enhancement with",

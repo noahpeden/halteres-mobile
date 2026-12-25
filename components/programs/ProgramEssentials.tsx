@@ -174,16 +174,13 @@ export function ProgramEssentials({
           Essentials
         </Text>
         <Text variant="bodySmall" style={styles.sectionSubtitle}>
-          The writer treats this as the brief — methodology, influences, and how
-          you already train.
+          Choose a training style and add any workouts you want to build on.
         </Text>
 
         {/* Training Methodology */}
         <View style={styles.fieldContainer}>
           <View style={styles.labelRow}>
-            <Text variant="labelLarge">
-              Methodology (Overall Program Approach)
-            </Text>
+            <Text variant="labelLarge">Training style</Text>
             <Info size={16} color={theme.colors.primary} />
           </View>
           <Menu
@@ -195,9 +192,7 @@ export function ProgramEssentials({
                 style={[styles.dropdown, { borderColor: theme.colors.outline }]}
               >
                 <View style={styles.dropdownContent}>
-                  <Text>
-                    {selectedMethodology?.label || "Select methodology"}
-                  </Text>
+                  <Text>{selectedMethodology?.label || "Choose a style"}</Text>
                   <Text>▼</Text>
                 </View>
               </TouchableRipple>

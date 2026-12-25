@@ -33,7 +33,11 @@ import { SafeAreaView } from "react-native-safe-area-context";
 
 import { EnhanceWorkoutModal } from "@/components/workouts/EnhanceWorkoutModal";
 import { TemplateFeedbackButton } from "@/components/feedback";
-import { SectionButtons, TVDisplayMode, useTVDisplay } from "@/components/tv-display";
+import {
+  SectionButtons,
+  TVDisplayMode,
+  useTVDisplay,
+} from "@/components/tv-display";
 import { useProgramDataMobile } from "@/hooks/useProgramDataMobile";
 import { useWorkout } from "@/hooks/useWorkout";
 import { parseMarkdownContent } from "@/lib/utils/markdownParser";
@@ -46,10 +50,16 @@ type EnhancedWorkout = {
 };
 
 export default function WorkoutDetailScreen() {
-  const { id: programId, workoutId, edit } = useLocalSearchParams<{
+  const {
+    id: programId,
+    workoutId,
+    edit,
+    adapt,
+  } = useLocalSearchParams<{
     id: string;
     workoutId: string;
     edit?: string;
+    adapt?: string;
   }>();
   const router = useRouter();
   const theme = useTheme();
@@ -70,7 +80,7 @@ export default function WorkoutDetailScreen() {
   // TV Display Mode - Parse sections from workout body
   const sections = useMemo(
     () => parseWorkoutSections(workout?.body),
-    [workout?.body]
+    [workout?.body],
   );
   const tvDisplay = useTVDisplay(sections);
 
@@ -81,7 +91,7 @@ export default function WorkoutDetailScreen() {
   const [hasInitializedEdit, setHasInitializedEdit] = useState(false);
 
   // Enhance mode state
-  const [showEnhanceModal, setShowEnhanceModal] = useState(false);
+  const [showEnhanceModal, setShowEnhanceModal] = useState(adapt === "true");
   const [isEnhancing, setIsEnhancing] = useState(false);
   const [enhancedWorkout, setEnhancedWorkout] =
     useState<EnhancedWorkout | null>(null);
@@ -206,11 +216,13 @@ export default function WorkoutDetailScreen() {
       .filter(Boolean);
 
     const result = await enhanceWorkout({
-      workout: { title: workout.title, description: workout.body || workout.body_skeleton || "" },
+      workout: {
+        title: workout.title,
+        description: workout.body || workout.body_skeleton || "",
+      },
       instructions,
       methodology: program.training_methodology || "",
       gymEquipment: equipmentArray.length > 0 ? equipmentArray : ["Bodyweight"],
-      injuries: program.reference_input ? [program.reference_input] : undefined,
     });
     setIsEnhancing(false);
 
@@ -420,7 +432,9 @@ export default function WorkoutDetailScreen() {
                 <Divider style={styles.divider} />
 
                 <View style={styles.bodyContainer}>
-                  {parseMarkdownContent(workout.body || workout.body_skeleton)}
+                  {parseMarkdownContent(
+                    workout.body || workout.body_skeleton || null,
+                  )}
                 </View>
               </>
             )}
@@ -458,7 +472,7 @@ export default function WorkoutDetailScreen() {
               style={styles.enhanceButton}
               icon={() => <Sparkles size={18} color={theme.colors.primary} />}
             >
-              Enhance with AI
+              Adapt with AI
             </Button>
 
             {/* Complete/Incomplete Button */}

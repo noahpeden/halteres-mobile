@@ -91,7 +91,7 @@ export function useTemplateFeedback(workoutId: string, gymId?: string) {
       }
 
       // Apple 5.1.2(i): feedback notes go to an AI provider for matching.
-      await ensureAIConsent();
+      await ensureAIConsent(session.user.id);
 
       const response = await fetch(`${API_BASE}/api/workout-feedback/template`, {
         method: 'POST',
@@ -228,7 +228,7 @@ export function useResultFeedback(workoutResultId: string, gymId?: string) {
       }
 
       // Apple 5.1.2(i): feedback notes go to an AI provider for matching.
-      await ensureAIConsent();
+      await ensureAIConsent(session.user.id);
 
       const response = await fetch(`${API_BASE}/api/workout-feedback/result`, {
         method: 'POST',

@@ -18,7 +18,7 @@ export default function ProgramDetailScreen() {
         </Pressable>
         <View style={styles.titles}>
           <AppText variant="eyebrow" color={palette.orange}>
-            Writer
+            Program
           </AppText>
           <AppText variant="title">Generate & edit</AppText>
         </View>

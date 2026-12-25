@@ -35,12 +35,6 @@ export class ApiClient {
   async post<T>(endpoint: string, data?: any): Promise<T> {
     const headers = await this.getAuthHeader();
 
-    console.log(`[ApiClient] POST ${API_BASE}${endpoint}`);
-    console.log(
-      `[ApiClient] Request body:`,
-      JSON.stringify(data).substring(0, 200),
-    );
-
     // Add timeout
     const controller = new AbortController();
     const timeoutId = setTimeout(() => controller.abort(), 30000); // 30 second timeout
@@ -55,9 +49,6 @@ export class ApiClient {
 
       clearTimeout(timeoutId);
 
-      console.log(`[ApiClient] Response status: ${response.status}`);
-      console.log(`[ApiClient] Response headers:`, response.headers);
-
       if (!response.ok) {
         const error = await response.text();
         console.error(`[ApiClient] Error response:`, error);
@@ -65,7 +56,7 @@ export class ApiClient {
       }
 
       const json = await response.json();
-      console.log(`[ApiClient] Response JSON:`, json);
+
       return json;
     } catch (error) {
       clearTimeout(timeoutId);

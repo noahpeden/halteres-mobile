@@ -110,7 +110,7 @@ function getDefaultResultType(
 export default function WorkoutDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
-  const { user } = useContext(AuthContext);
+  const { user, session } = useContext(AuthContext);
 
   const [workout, setWorkout] = useState<Workout | null>(null);
   const [userResult, setUserResult] = useState<UserResult | null>(null);
@@ -142,7 +142,12 @@ export default function WorkoutDetailScreen() {
         .single();
 
       if (workoutError) throw workoutError;
-      setWorkout(workoutData as Workout);
+      setWorkout({
+        ...workoutData,
+        program: Array.isArray(workoutData.program)
+          ? (workoutData.program[0] ?? null)
+          : workoutData.program,
+      });
 
       // Fetch user's result for this workout
       const { data: resultData } = await supabase
@@ -193,21 +198,22 @@ export default function WorkoutDetailScreen() {
       setShowPRCelebration(true);
     }
 
-    // Auto-trigger AI feedback generation in the background, but only if the
-    // athlete has already agreed to AI processing (Apple 5.1.2(i)).
-    hasAIConsent()
-      .then((ok) => {
-        if (!ok) return;
-        return fetch(`${API_BASE}/api/ai-feedback`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            workoutResultId: result.id,
-            userId: user?.id,
-          }),
-        });
-      })
-      .catch(() => {}); // Fire and forget: feedback is non-critical
+    if (!session?.access_token || !hasAIConsent(user?.id)) return;
+    try {
+      fetch(`${API_BASE}/api/ai-feedback`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${session.access_token}`,
+        },
+        body: JSON.stringify({
+          workoutResultId: result.id,
+          userId: user?.id,
+        }),
+      }).catch(() => {}); // Fire and forget
+    } catch (e) {
+      // Silently fail - feedback generation is non-critical
+    }
   };
 
   if (loading) {

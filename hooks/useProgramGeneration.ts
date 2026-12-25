@@ -127,7 +127,7 @@ export function useProgramGeneration(programId: string) {
           }
 
           // Apple 5.1.2(i): ask before training data goes to the AI provider.
-          await ensureAIConsent();
+          await ensureAIConsent(session.user.id);
 
           // Convert equipment IDs to labels
           const selectedEquipmentNames = formData.equipment

@@ -8,13 +8,13 @@ import Animated, {
 } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { AppText } from "@/components/ui/AppText";
-import { fonts, palette, radii, shadows } from "@/lib/theme";
+import { fonts, palette, radii } from "@/lib/theme";
 
 const ICONS: Record<string, { icon: typeof Home; label: string }> = {
   home: { icon: Home, label: "Today" },
-  programs: { icon: Dumbbell, label: "Write" },
-  history: { icon: Calendar, label: "Log" },
-  profile: { icon: User, label: "You" },
+  programs: { icon: Dumbbell, label: "Programs" },
+  history: { icon: Calendar, label: "History" },
+  profile: { icon: User, label: "Profile" },
 };
 
 function TabItem({
@@ -78,7 +78,11 @@ export function AthleteTabBar({
   return (
     <View
       pointerEvents="box-none"
-      style={[styles.wrap, { paddingBottom: Math.max(insets.bottom, 10) }]}
+      style={[
+        styles.wrap,
+        { backgroundColor: palette.white },
+        { paddingBottom: Math.max(insets.bottom, 10) },
+      ]}
     >
       <View style={styles.bar}>
         {state.routes.map((route, index) => {
@@ -124,18 +128,17 @@ const styles = StyleSheet.create({
     left: 0,
     right: 0,
     bottom: 0,
-    paddingHorizontal: 16,
-    paddingTop: 8,
+    paddingHorizontal: 0,
+    paddingTop: 0,
   },
   bar: {
     flexDirection: "row",
     backgroundColor: palette.paperElevated,
-    borderRadius: radii.xl,
+    borderRadius: 0,
     paddingHorizontal: 8,
     paddingVertical: 8,
-    borderWidth: 1,
+    borderTopWidth: 1,
     borderColor: "rgba(26, 35, 50, 0.06)",
-    ...shadows.float,
   },
   item: {
     flex: 1,
@@ -151,7 +154,7 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   iconWrapActive: {
-    backgroundColor: palette.ink,
+    backgroundColor: palette.blue,
   },
   label: {
     fontFamily: fonts.uiSemi,

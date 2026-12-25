@@ -1,7 +1,15 @@
-import { useRouter } from "expo-router";
-import { Check, PenLine } from "lucide-react-native";
+import { localDay, trainingWeek, shiftDay } from "@/lib/trainingCalendar";
+import { TrainingPanel, PanelButton } from "@/components/ui/TrainingPanel";
+import { useFocusEffect, useRouter } from "expo-router";
+import { Sparkles } from "lucide-react-native";
 import { useCallback, useContext, useEffect, useState } from "react";
-import { RefreshControl, ScrollView, StyleSheet, View } from "react-native";
+import {
+  Pressable,
+  RefreshControl,
+  ScrollView,
+  StyleSheet,
+  View,
+} from "react-native";
 import { ActivityIndicator } from "react-native-paper";
 import AthleteOnboardingModal from "@/components/athlete/AthleteOnboardingModal";
 import WeeklyTrendsCard from "@/components/athlete/WeeklyTrendsCard";
@@ -20,6 +28,11 @@ type Workout = {
   workout_type: string;
   body: string | null;
   hasLogged: boolean;
+  program_id: string;
+  scheduled_date: string;
+  week_number: number | null;
+  programName: string;
+  duration: number;
 };
 
 type RecentResult = {
@@ -49,7 +62,15 @@ export default function AthleteHomeScreen() {
   const { user, profile, refetchProfile } = useContext(AuthContext);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
-  const [todaysWorkouts, setTodaysWorkouts] = useState<Workout[]>([]);
+  const [weeklyWorkouts, setWeeklyWorkouts] = useState<Workout[]>([]);
+  const [selectedDay, setSelectedDay] = useState(localDay);
+  const [hasProgram, setHasProgram] = useState(false);
+  const [loadFailed, setLoadFailed] = useState(false);
+  const week = trainingWeek(selectedDay);
+  const weekStart = week[0];
+  const todaysWorkouts = weeklyWorkouts.filter(
+    (workout) => workout.scheduled_date.slice(0, 10) === selectedDay,
+  );
   const [recentResults, setRecentResults] = useState<RecentResult[]>([]);
   const [showOnboarding, setShowOnboarding] = useState(false);
   const [stats, setStats] = useState({
@@ -81,66 +102,44 @@ export default function AthleteHomeScreen() {
     }
 
     try {
-      const today = new Date().toISOString().split("T")[0];
-      const startOfDay = `${today}T00:00:00.000Z`;
-      const endOfDay = `${today}T23:59:59.999Z`;
-
+      setLoadFailed(false);
       const { data: entities } = await supabase
         .from("entities")
         .select("id")
         .eq("user_id", user.id)
-        .is("deleted_at", null);
-      const entityIds = (entities || []).map((e) => e.id);
-
-      let activeProgramId: string | null = null;
-      if (entityIds.length > 0) {
-        const { data: programs } = await supabase
-          .from("programs")
-          .select("id, calendar_data, created_at")
-          .in("entity_id", entityIds)
-          .is("deleted_at", null)
-          .order("created_at", { ascending: false });
-
-        if (programs && programs.length > 0) {
-          const todayDate = new Date(today);
-          for (const p of programs as {
-            id: string;
-            calendar_data?: { start_date?: string; end_date?: string };
-          }[]) {
-            const cal = p.calendar_data || {};
-            const start = cal.start_date ? new Date(cal.start_date) : null;
-            const end = cal.end_date ? new Date(cal.end_date) : null;
-            if (start && end) {
-              const startD = new Date(start.toISOString().split("T")[0]);
-              const endD = new Date(end.toISOString().split("T")[0]);
-              if (todayDate >= startD && todayDate <= endD) {
-                activeProgramId = p.id;
-                break;
-              }
-            }
-          }
-          if (!activeProgramId) {
-            activeProgramId = (programs[0] as { id: string }).id;
-          }
-        }
-      }
-
-      let workouts: {
-        id: string;
-        title: string;
-        workout_type: string;
-        body: string | null;
-      }[] = [];
-      if (activeProgramId) {
-        const { data: todays } = await supabase
-          .from("program_workouts")
-          .select("id, title, workout_type, body, scheduled_date")
-          .eq("program_id", activeProgramId)
-          .gte("scheduled_date", startOfDay)
-          .lte("scheduled_date", endOfDay)
-          .is("deleted_at", null);
-        workouts = todays || [];
-      }
+        .is("deleted_at", null)
+        .throwOnError();
+      const entityIds = entities.map((entity) => entity.id);
+      const programs = entityIds.length
+        ? (
+            await supabase
+              .from("programs")
+              .select("id,name,duration_weeks")
+              .in("entity_id", entityIds)
+              .is("deleted_at", null)
+              .throwOnError()
+          ).data
+        : [];
+      setHasProgram(programs.length > 0);
+      const workouts = programs.length
+        ? (
+            await supabase
+              .from("program_workouts")
+              .select(
+                "id,program_id,title,workout_type,body,scheduled_date,week_number",
+              )
+              .in(
+                "program_id",
+                programs.map((program) => program.id),
+              )
+              .gte("scheduled_date", weekStart)
+              .lt("scheduled_date", shiftDay(weekStart, 7))
+              .or("is_reference.is.null,is_reference.eq.false")
+              .is("deleted_at", null)
+              .order("scheduled_date")
+              .throwOnError()
+          ).data
+        : [];
 
       const workoutIds = workouts.map((w) => w.id);
       const { data: userResults } = await supabase
@@ -156,9 +155,14 @@ export default function AthleteHomeScreen() {
         .is("deleted_at", null);
 
       const loggedIds = new Set((userResults || []).map((r) => r.workout_id));
-      setTodaysWorkouts(
+      setWeeklyWorkouts(
         workouts.map((w) => ({
           ...w,
+          programName:
+            programs.find((program) => program.id === w.program_id)?.name ||
+            "Training",
+          duration: programs.find((program) => program.id === w.program_id)
+            ?.duration_weeks,
           hasLogged: loggedIds.has(w.id),
         })),
       );
@@ -178,6 +182,9 @@ export default function AthleteHomeScreen() {
       setRecentResults(
         (results || []).map((r) => ({
           ...r,
+          workout: Array.isArray(r.workout)
+            ? (r.workout[0] ?? null)
+            : r.workout,
           displayValue: formatResult(r),
         })),
       );
@@ -206,27 +213,32 @@ export default function AthleteHomeScreen() {
         currentStreak: 0,
       });
     } catch (err) {
-      console.error("Error fetching data:", err);
+      setLoadFailed(true);
     } finally {
       setLoading(false);
       setRefreshing(false);
     }
-  }, [user?.id]);
+  }, [user?.id, weekStart]);
 
-  useEffect(() => {
-    fetchData();
-  }, [fetchData]);
+  useFocusEffect(
+    useCallback(() => {
+      void fetchData();
+    }, [fetchData]),
+  );
 
   const onRefresh = () => {
     setRefreshing(true);
     fetchData();
   };
 
-  const todayLabel = new Date().toLocaleDateString("en-US", {
-    weekday: "long",
-    month: "long",
-    day: "numeric",
-  });
+  const todayLabel = new Date(selectedDay + "T12:00:00").toLocaleDateString(
+    "en-US",
+    {
+      weekday: "long",
+      month: "long",
+      day: "numeric",
+    },
+  );
   const hello = greetingForHour(new Date().getHours());
 
   if (loading) {
@@ -258,103 +270,170 @@ export default function AthleteHomeScreen() {
         }
         showsVerticalScrollIndicator={false}
       >
-        <View style={styles.header}>
-          <AppText variant="eyebrow">{todayLabel}</AppText>
-          <AppText variant="display" style={styles.hello}>
-            {hello}, {firstName}.
+        <View style={styles.sectionHead}>
+          <AppText variant="display">
+            {selectedDay === localDay()
+              ? "Today"
+              : new Date(selectedDay + "T12:00:00").toLocaleDateString(
+                  "en-US",
+                  { weekday: "long" },
+                )}
           </AppText>
-          <AppText variant="italic">
-            What’s on the floor — write it, train it, log it.
-          </AppText>
+          <Pressable
+            accessibilityRole="button"
+            hitSlop={10}
+            onPress={() => router.push("/(athlete)/programs/create")}
+          >
+            <AppText variant="label" color={palette.blue}>
+              + New program
+            </AppText>
+          </Pressable>
         </View>
-
+        <AppText>
+          {hello}, {firstName} · {todayLabel}
+        </AppText>
+        <View style={styles.week}>
+          {week.map((day) => {
+            const selected = selectedDay === day;
+            const sessions = weeklyWorkouts.filter(
+              (workout) => workout.scheduled_date.slice(0, 10) === day,
+            );
+            const completed =
+              sessions.length > 0 &&
+              sessions.every((workout) => workout.hasLogged);
+            const date = new Date(day + "T12:00:00");
+            return (
+              <Pressable
+                key={day}
+                accessibilityRole="button"
+                accessibilityLabel={
+                  date.toDateString() +
+                  ", " +
+                  sessions.length +
+                  " sessions" +
+                  (completed ? ", logged" : "")
+                }
+                accessibilityState={{ selected }}
+                onPress={() => setSelectedDay(day)}
+                style={[
+                  styles.day,
+                  selected && { backgroundColor: palette.ink },
+                ]}
+              >
+                <AppText
+                  variant="bodySmall"
+                  color={selected ? palette.white : palette.inkFaint}
+                >
+                  {date
+                    .toLocaleDateString("en-US", { weekday: "short" })
+                    .slice(0, 2)}
+                </AppText>
+                <AppText
+                  variant="title"
+                  color={selected ? palette.white : palette.ink}
+                >
+                  {date.getDate()}
+                </AppText>
+                <View
+                  style={[
+                    styles.dot,
+                    {
+                      backgroundColor: completed
+                        ? selected
+                          ? "#8BF2DC"
+                          : palette.green
+                        : sessions.length
+                          ? selected
+                            ? "#BAB2FF"
+                            : palette.blue
+                          : "transparent",
+                    },
+                  ]}
+                />
+              </Pressable>
+            );
+          })}
+        </View>
+        {loadFailed ? (
+          <HButton
+            label="Couldn’t load training. Try again"
+            onPress={onRefresh}
+          />
+        ) : todaysWorkouts.length === 0 ? (
+          <TrainingPanel
+            caption={hasProgram ? "Schedule" : "Halteres"}
+            title={
+              hasProgram ? "No session scheduled" : "Build your first cycle"
+            }
+            summary={
+              hasProgram
+                ? "Choose another day above or open your program to adjust your schedule."
+                : "Choose your goal, equipment and training days. Adjust any workout as you go."
+            }
+          >
+            <PanelButton
+              label={hasProgram ? "View programs" : "Create program"}
+              onPress={() =>
+                router.push(
+                  hasProgram
+                    ? "/(athlete)/programs"
+                    : "/(athlete)/programs/create",
+                )
+              }
+            />
+          </TrainingPanel>
+        ) : (
+          todaysWorkouts.map((workout) => (
+            <TrainingPanel
+              key={workout.id}
+              caption={[
+                workout.programName,
+                workout.week_number && workout.duration
+                  ? "Week " + workout.week_number + " of " + workout.duration
+                  : null,
+                workout.hasLogged ? "Logged" : workout.workout_type,
+              ]
+                .filter(Boolean)
+                .join(" · ")}
+              title={workout.title || "Training session"}
+              summary={workout.body?.replace(/[*#_]/g, "").trim()}
+            >
+              <PanelButton
+                label={workout.hasLogged ? "View result" : "Open workout"}
+                onPress={() => router.push(`/(athlete)/workout/${workout.id}`)}
+              />
+              <Pressable
+                style={styles.adapt}
+                accessibilityRole="button"
+                onPress={() =>
+                  router.push(
+                    `/(athlete)/programs/${workout.program_id}/workout/${workout.id}?adapt=true`,
+                  )
+                }
+              >
+                <Sparkles size={18} color="#A0F8E0" />
+                <AppText variant="title" color="white">
+                  Adapt with AI
+                </AppText>
+              </Pressable>
+            </TrainingPanel>
+          ))
+        )}
         <View style={styles.stamps}>
           <Stamp
             value={stats.workoutsThisWeek}
-            label="this week"
+            label="Logs · 7 days"
             color={palette.blue}
           />
           <Stamp
             value={stats.prsThisMonth}
-            label="PRs this month"
-            color={palette.orange}
+            label="PRs · month"
+            color={palette.green}
           />
         </View>
-
         <WeeklyTrendsCard />
-
-        <View style={styles.sectionHead}>
-          <AppText variant="headline">Today</AppText>
-          <AppText
-            variant="label"
-            color={palette.blue}
-            onPress={() => router.push("/(athlete)/programs/create")}
-          >
-            New program
-          </AppText>
-        </View>
-
-        {todaysWorkouts.length === 0 ? (
-          <HCard accent="orange">
-            <AppText variant="title">Nothing scheduled.</AppText>
-            <AppText variant="body" style={styles.cardBody}>
-              A blank page. Write a program and today’s session will land here.
-            </AppText>
-            <View style={styles.cardCta}>
-              <HButton
-                label="Write a program"
-                tone="orange"
-                icon={<PenLine size={16} color={palette.white} />}
-                onPress={() => router.push("/(athlete)/programs/create")}
-              />
-            </View>
-          </HCard>
-        ) : (
-          todaysWorkouts.map((workout) => (
-            <HCard
-              key={workout.id}
-              accent={workout.hasLogged ? "green" : "blue"}
-              onPress={() => router.push(`/(athlete)/workout/${workout.id}`)}
-            >
-              <AppText variant="eyebrow">
-                {workout.workout_type || "Session"}
-              </AppText>
-              <AppText variant="headline" style={styles.workoutTitle}>
-                {workout.title}
-              </AppText>
-              {workout.body ? (
-                <AppText
-                  variant="body"
-                  numberOfLines={2}
-                  style={styles.cardBody}
-                >
-                  {workout.body}
-                </AppText>
-              ) : null}
-              <View style={styles.cardCta}>
-                {workout.hasLogged ? (
-                  <View style={styles.doneRow}>
-                    <Check size={16} color={palette.green} />
-                    <AppText variant="label" color={palette.green}>
-                      Logged
-                    </AppText>
-                  </View>
-                ) : (
-                  <HButton
-                    label="Log it"
-                    tone="blue"
-                    onPress={() =>
-                      router.push(`/(athlete)/workout/${workout.id}`)
-                    }
-                  />
-                )}
-              </View>
-            </HCard>
-          ))
-        )}
-
         <View style={[styles.sectionHead, { marginTop: 28 }]}>
-          <AppText variant="headline">Recent ink</AppText>
+          <AppText variant="headline">Recent results</AppText>
           <AppText
             variant="label"
             color={palette.blue}
@@ -366,10 +445,9 @@ export default function AthleteHomeScreen() {
 
         {recentResults.length === 0 ? (
           <HCard>
-            <AppText variant="title">The log is empty.</AppText>
+            <AppText variant="title">No results yet</AppText>
             <AppText variant="body" style={styles.cardBody}>
-              Finish a session and it shows up here — a quiet record, not a
-              leaderboard.
+              Your latest scores and personal records will appear here.
             </AppText>
           </HCard>
         ) : (
@@ -419,7 +497,7 @@ function Stamp({
   color: string;
 }) {
   return (
-    <View style={[styles.stamp, { borderColor: color }]}>
+    <View style={[styles.stamp, { borderColor: palette.rule }]}>
       <AppText variant="stat" color={color}>
         {value}
       </AppText>
@@ -455,6 +533,22 @@ function formatResult(result: {
 }
 
 const styles = StyleSheet.create({
+  week: { flexDirection: "row", marginVertical: 6 },
+  day: {
+    flex: 1,
+    borderRadius: 16,
+    alignItems: "center",
+    paddingVertical: 10,
+    gap: 4,
+  },
+  dot: { width: 6, height: 6, borderRadius: 3 },
+  adapt: {
+    flexDirection: "row",
+    gap: 8,
+    alignItems: "center",
+    justifyContent: "center",
+    minHeight: 44,
+  },
   loading: { flex: 1, justifyContent: "center", alignItems: "center" },
   scroll: {
     paddingHorizontal: 22,

@@ -10,7 +10,7 @@ import {
 import { LoginForm } from "@/components/forms/LoginForm";
 import { SignupForm } from "@/components/forms/SignupForm";
 import { AppText } from "@/components/ui/AppText";
-import { HaltereMark } from "@/components/ui/HaltereMark";
+import { TrainingPanel } from "@/components/ui/TrainingPanel";
 import { Screen } from "@/components/ui/Screen";
 import { fonts, palette, SUPPORT_EMAIL } from "@/lib/theme";
 
@@ -28,24 +28,18 @@ export default function LoginScreen() {
           keyboardShouldPersistTaps="handled"
         >
           <View style={styles.hero}>
-            <View style={styles.markHalo}>
-              <HaltereMark size={64} color={palette.blue} />
-            </View>
-            <AppText variant="eyebrow" style={styles.brand}>
-              Halteres
-            </AppText>
-            <AppText variant="display" style={styles.title}>
-              {activeTab === "login"
-                ? "Back to the page."
-                : "Write your own program."}
-            </AppText>
-            <AppText variant="italic" style={styles.sub}>
-              {activeTab === "login"
-                ? "Pick up today's session, log it, keep going."
-                : "Self-coached. Already trains. No gym code."}
-            </AppText>
+            <TrainingPanel
+              caption="Halteres"
+              title={
+                activeTab === "login" ? "Ready to train?" : "Plan your training"
+              }
+              summary={
+                activeTab === "login"
+                  ? "Sign in to open your next session."
+                  : "Build a cycle that fits your goals and adapt each session as you go."
+              }
+            />
           </View>
-
           <View style={styles.switcher}>
             {(
               [
@@ -95,36 +89,18 @@ const styles = StyleSheet.create({
   hero: {
     marginBottom: 28,
   },
-  markHalo: {
-    width: 88,
-    height: 88,
-    borderRadius: 32,
-    backgroundColor: palette.blueWash,
-    alignItems: "center",
-    justifyContent: "center",
-    marginBottom: 20,
-    transform: [{ rotate: "-8deg" }],
-  },
-  brand: {
-    marginBottom: 8,
-    color: palette.blue,
-  },
-  title: {
-    marginBottom: 10,
-  },
-  sub: {
-    maxWidth: 320,
-  },
   switcher: {
     flexDirection: "row",
     backgroundColor: palette.paperSunken,
     borderRadius: 999,
     padding: 4,
     marginBottom: 22,
-    alignSelf: "flex-start",
   },
   switchItem: {
-    paddingHorizontal: 18,
+    flex: 1,
+    alignItems: "center",
+    minHeight: 44,
+    justifyContent: "center",
     paddingVertical: 9,
     borderRadius: 999,
   },

@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useAuth } from "./useAuth";
 import { supabase } from "@/lib/supabase/client";
 import type { ClientInput, EntityType } from "@/lib/validations/program.schema";
 
@@ -69,8 +70,10 @@ export type ClientUpdateInput = {
 
 // Match web app: query entities directly from Supabase
 export function useClients() {
+  const { user: account } = useAuth();
   return useQuery<Client[]>({
-    queryKey: ["clients"],
+    queryKey: ["clients", account?.id],
+    enabled: Boolean(account),
     queryFn: async () => {
       const {
         data: { user },

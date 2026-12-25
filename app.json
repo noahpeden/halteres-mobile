@@ -4,14 +4,14 @@
     "slug": "halteres-mobile",
     "version": "1.0.0",
     "orientation": "portrait",
-    "userInterfaceStyle": "automatic",
+    "userInterfaceStyle": "light",
     "scheme": "halteres",
-    "backgroundColor": "#F4EFE6",
+    "backgroundColor": "#F5F6FA",
     "icon": "./assets/icon.png",
     "splash": {
       "image": "./assets/splash.png",
       "resizeMode": "contain",
-      "backgroundColor": "#F4EFE6"
+      "backgroundColor": "#210634"
     },
     "assetBundlePatterns": ["**/*"],
     "ios": {
@@ -27,7 +27,7 @@
       "versionCode": 10,
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive-icon.png",
-        "backgroundColor": "#F4EFE6"
+        "backgroundColor": "#210634"
       }
     },
     "plugins": [
@@ -35,7 +35,7 @@
       [
         "expo-splash-screen",
         {
-          "backgroundColor": "#F4EFE6",
+          "backgroundColor": "#210634",
           "image": "./assets/splash.png",
           "imageWidth": 200
         }
@@ -53,9 +53,6 @@
     "owner": "noahpeden",
     "runtimeVersion": {
       "policy": "appVersion"
-    },
-    "updates": {
-      "url": ""
     }
   }
 }

@@ -14,7 +14,7 @@ type ScreenProps = {
 export function Screen({
   children,
   edges = ["top"],
-  notebook = true,
+  notebook = false,
   style,
 }: ScreenProps) {
   return (

@@ -17,7 +17,7 @@ const variantStyle: Record<Variant, TextStyle> = {
     fontFamily: fonts.displayBold,
     fontSize: 34,
     lineHeight: 40,
-    letterSpacing: -0.6,
+    letterSpacing: -1.35,
     color: palette.ink,
   },
   headline: {
@@ -54,10 +54,9 @@ const variantStyle: Record<Variant, TextStyle> = {
   },
   eyebrow: {
     fontFamily: fonts.uiSemi,
-    fontSize: 11,
+    fontSize: 13,
     lineHeight: 14,
-    letterSpacing: 1.4,
-    textTransform: "uppercase",
+    letterSpacing: 0.25,
     color: palette.inkFaint,
   },
   stat: {

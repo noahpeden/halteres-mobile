@@ -48,7 +48,7 @@ export function useWorkoutSearch() {
       }
 
       // Apple 5.1.2(i): the search text goes to an AI provider for matching.
-      await ensureAIConsent();
+      await ensureAIConsent(session.user.id);
 
       const response = await fetch(`${API_BASE}/api/search-workouts`, {
         method: "POST",

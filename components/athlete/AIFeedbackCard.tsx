@@ -35,7 +35,7 @@ export default function AIFeedbackCard({
   workoutResultId,
   autoGenerate = false,
 }: Props) {
-  const { user } = useContext(AuthContext);
+  const { user, session } = useContext(AuthContext);
   const [feedback, setFeedback] = useState<Feedback | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -49,18 +49,17 @@ export default function AIFeedbackCard({
     if (autoGenerate && !feedback && !loading) {
       // Only auto-generate if the athlete already agreed; never pop the
       // consent prompt without them tapping something.
-      hasAIConsent().then((ok) => {
-        if (ok) generateFeedback();
-      });
+      if (hasAIConsent(user?.id)) void generateFeedback();
     }
   }, [autoGenerate, feedback]);
 
   const fetchExistingFeedback = async () => {
-    if (!user?.id) return;
+    if (!user?.id || !session?.access_token) return;
 
     try {
       const response = await fetch(
         `${API_BASE}/api/ai-feedback?workoutResultId=${workoutResultId}&userId=${user.id}`,
+        { headers: { Authorization: `Bearer ${session.access_token}` } },
       );
       const data = await response.json();
       if (data.feedback) {
@@ -72,7 +71,7 @@ export default function AIFeedbackCard({
   };
 
   const generateFeedback = async () => {
-    if (!user?.id) return;
+    if (!user?.id || !session?.access_token) return;
 
     setLoading(true);
     setError(null);
@@ -80,7 +79,7 @@ export default function AIFeedbackCard({
     try {
       // Apple 5.1.2(i): ask before training data goes to the AI provider.
       try {
-        await ensureAIConsent();
+        await ensureAIConsent(user.id);
       } catch (consentErr) {
         if (consentErr instanceof AIConsentDeclinedError) {
           setError(consentErr.message);
@@ -91,7 +90,10 @@ export default function AIFeedbackCard({
 
       const response = await fetch(`${API_BASE}/api/ai-feedback`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${session.access_token}`,
+        },
         body: JSON.stringify({
           workoutResultId,
           userId: user.id,

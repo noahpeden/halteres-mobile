@@ -41,7 +41,14 @@ export default function FeedbackScreen() {
         .limit(10);
 
       if (error) throw error;
-      setResults(data || []);
+      setResults(
+        (data || []).map((result) => ({
+          ...result,
+          workout: Array.isArray(result.workout)
+            ? (result.workout[0] ?? null)
+            : result.workout,
+        })),
+      );
     } catch (err) {
       console.error("Error fetching results:", err);
     } finally {
