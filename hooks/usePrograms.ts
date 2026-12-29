@@ -69,6 +69,8 @@ export function usePrograms() {
       if (!user) {
         throw new Error("Not authenticated");
       }
+      // Never store one account's rows under another account's cache key.
+      if (user.id !== account?.id) throw new Error("Account changed");
 
       // First get user's entities (clients/classes)
       const { data: entities, error: entitiesError } = await supabase
@@ -90,7 +92,6 @@ export function usePrograms() {
         .from("programs")
         .select("*")
         .in("entity_id", entityIds)
-        .is("deleted_at", null)
         .order("created_at", { ascending: false });
 
       if (error) throw error;

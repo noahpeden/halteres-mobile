@@ -1,3 +1,4 @@
+import { UnitSystemProvider } from "@/components/providers/UnitSystemProvider";
 import { useFonts } from "expo-font";
 import { Stack } from "expo-router";
 import * as SplashScreen from "expo-splash-screen";
@@ -32,6 +33,7 @@ export default function RootLayout() {
     <GestureHandlerRootView style={{ flex: 1, backgroundColor: palette.paper }}>
       <PaperProvider theme={paperTheme}>
         <QueryProvider>
+          <UnitSystemProvider>
           <AuthProvider>
             <Stack
               screenOptions={{
@@ -46,6 +48,7 @@ export default function RootLayout() {
             <AIConsentModal />
             <StatusBar style="dark" />
           </AuthProvider>
+        </UnitSystemProvider>
         </QueryProvider>
       </PaperProvider>
     </GestureHandlerRootView>

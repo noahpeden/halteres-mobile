@@ -80,6 +80,8 @@ export default function CreateProgramScreen() {
   const startDay =
     lastDay && lastDay >= localDay() ? shiftDay(lastDay, 1) : localDay();
   const review = useCycleReview(user?.id, coaching ? undefined : previous?.id);
+  // A failed refresh keeps old data; do not show it or send it to generation.
+  const reviewData = review.isError ? undefined : review.data;
   const [isLoading, setIsLoading] = useState(false);
 
   const {
@@ -117,7 +119,7 @@ export default function CreateProgramScreen() {
         client_id: entity.id,
         start_date: startDay,
         recent_training_history:
-          !coaching && includeResults ? review.data?.reference : undefined,
+          !coaching && includeResults ? reviewData?.reference : undefined,
         description: coaching
           ? ["Plan for a coached group with scaling options.", data.description]
               .filter(Boolean)
@@ -190,7 +192,7 @@ export default function CreateProgramScreen() {
               Starts {new Date(startDay + "T12:00:00").toLocaleDateString()}.
               You can change dates and equipment on the next screen.
             </AppText>
-            {!coaching && review.data ? (
+            {!coaching && reviewData ? (
               <View
                 style={{
                   marginTop: 16,
@@ -201,8 +203,8 @@ export default function CreateProgramScreen() {
                 }}
               >
                 <AppText variant="title">{previous?.name}</AppText>
-                <AppText variant="label">{review.data.summary}</AppText>
-                <AppText>{review.data.suggestion}</AppText>
+                <AppText variant="label">{reviewData.summary}</AppText>
+                <AppText>{reviewData.suggestion}</AppText>
                 <View
                   style={{
                     flexDirection: "row",

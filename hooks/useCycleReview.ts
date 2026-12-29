@@ -14,7 +14,6 @@ export function useCycleReview(userId?: string, programId?: string) {
         .from("program_workouts")
         .select("id,title")
         .eq("program_id", programId)
-        .is("deleted_at", null)
         .or("is_reference.is.null,is_reference.eq.false")
         .lte("scheduled_date", localDay() + "T23:59:59.999Z")
         .throwOnError();

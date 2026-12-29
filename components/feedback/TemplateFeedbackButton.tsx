@@ -19,14 +19,18 @@ type TemplateFeedbackButtonProps = {
   size?: 'sm' | 'md' | 'lg';
 };
 
-export function TemplateFeedbackButton({
+export function TemplateFeedbackButton(props: TemplateFeedbackButtonProps) {
+  return <WorkoutFeedback key={props.workoutId} {...props} />;
+}
+
+function WorkoutFeedback({
   workoutId,
   gymId,
   showStats = true,
   size = 'md',
 }: TemplateFeedbackButtonProps) {
   const theme = useTheme();
-  const { userFeedback, stats, loading, submitFeedback } = useTemplateFeedback(
+  const { userFeedback, stats, loading, ready, error, refetch, submitFeedback } = useTemplateFeedback(
     workoutId,
     gymId
   );
@@ -50,12 +54,13 @@ export function TemplateFeedbackButton({
     }
 
     // Submit directly
-    await submitFeedback(rating, notes);
+    await submitFeedback(rating, userFeedback?.notes ?? undefined);
   };
 
   const handleNotesSubmit = async () => {
     if (pendingRating) {
-      await submitFeedback(pendingRating, notes);
+      const result = await submitFeedback(pendingRating, notes);
+      if (!result.success) return;
     }
     setShowNotesDialog(false);
   };
@@ -86,6 +91,7 @@ export function TemplateFeedbackButton({
           onPress={() => handleFeedback('thumbs_up')}
           onLongPress={() => openNotesDialog('thumbs_up')}
           loading={loading}
+          disabled={!ready || loading}
           style={[
             styles.iconButton,
             userFeedback?.rating === 'thumbs_up' && {
@@ -95,7 +101,7 @@ export function TemplateFeedbackButton({
         />
 
         {/* Stats */}
-        {showStats && stats.total > 0 && (
+        {showStats && stats && stats.total > 0 && (
           <View style={styles.stats}>
             {stats.thumbs_up > 0 && (
               <Text style={[styles.statText, { color: theme.colors.primary }]}>
@@ -130,6 +136,7 @@ export function TemplateFeedbackButton({
           onPress={() => handleFeedback('thumbs_down')}
           onLongPress={() => openNotesDialog('thumbs_down')}
           loading={loading}
+          disabled={!ready || loading}
           style={[
             styles.iconButton,
             userFeedback?.rating === 'thumbs_down' && {
@@ -138,6 +145,13 @@ export function TemplateFeedbackButton({
           ]}
         />
       </View>
+
+      {error && !showNotesDialog && (
+        <View>
+          <Text accessibilityRole="alert">{error}</Text>
+          <Button disabled={loading} onPress={refetch}>Reload</Button>
+        </View>
+      )}
 
       {/* Notes Dialog */}
       <Portal>
@@ -163,11 +177,13 @@ export function TemplateFeedbackButton({
               numberOfLines={3}
               style={styles.input}
             />
+            {error && <Text accessibilityRole="alert">{error}</Text>}
           </Dialog.Content>
           <Dialog.Actions>
             <Button onPress={() => setShowNotesDialog(false)}>Cancel</Button>
             <Button
               mode="contained"
+              disabled={!ready || loading}
               onPress={handleNotesSubmit}
               loading={loading}
               buttonColor={

@@ -41,6 +41,7 @@ export function GoogleSignIn() {
       });
 
       if (error) throw error;
+      if (!data?.url) throw new Error("Unable to start Google sign-in. Please try again.");
 
       if (data?.url) {
         // Open the OAuth URL in a web browser
@@ -67,7 +68,7 @@ export function GoogleSignIn() {
             });
 
             if (sessionError) throw sessionError;
-          }
+          } else throw new Error("Google sign-in did not complete. Please try again.");
         } else if (result.type === "cancel") {
           // User cancelled, do nothing
           console.log("User cancelled Google sign-in");

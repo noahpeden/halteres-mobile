@@ -1,8 +1,10 @@
+import { useUnitSystem } from "@/components/providers/UnitSystemProvider";
+import { formatWeightForSystem } from "@/lib/resultWeightDisplay";
 import { localDay, trainingWeek, shiftDay } from "@/lib/trainingCalendar";
 import { TrainingPanel, PanelButton } from "@/components/ui/TrainingPanel";
 import { useFocusEffect, useRouter } from "expo-router";
 import { Sparkles } from "lucide-react-native";
-import { useCallback, useContext, useEffect, useState } from "react";
+import { useCallback, useContext, useRef, useState } from "react";
 import {
   Pressable,
   RefreshControl,
@@ -58,8 +60,13 @@ function greetingForHour(hour: number) {
 }
 
 export default function AthleteHomeScreen() {
+  const { user } = useContext(AuthContext);
+  return <AthleteHomeContent key={user?.id ?? "signed-out"} />;
+}
+function AthleteHomeContent() {
+  const { system: displayUnits } = useUnitSystem();
   const router = useRouter();
-  const { user, profile, refetchProfile } = useContext(AuthContext);
+  const { user, profile } = useContext(AuthContext);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [weeklyWorkouts, setWeeklyWorkouts] = useState<Workout[]>([]);
@@ -72,7 +79,6 @@ export default function AthleteHomeScreen() {
     (workout) => workout.scheduled_date.slice(0, 10) === selectedDay,
   );
   const [recentResults, setRecentResults] = useState<RecentResult[]>([]);
-  const [showOnboarding, setShowOnboarding] = useState(false);
   const [stats, setStats] = useState({
     workoutsThisWeek: 0,
     prsThisMonth: 0,
@@ -82,27 +88,17 @@ export default function AthleteHomeScreen() {
   const displayName = profile?.display_name || profile?.full_name || "friend";
   const firstName = displayName.split(" ")[0];
 
-  useEffect(() => {
-    if (profile && !profile.onboarding_completed) {
-      setShowOnboarding(true);
-    }
-  }, [profile]);
-
-  const handleOnboardingComplete = async () => {
-    setShowOnboarding(false);
-    if (refetchProfile) {
-      await refetchProfile();
-    }
-  };
+  const loadGeneration = useRef(0);
 
   const fetchData = useCallback(async () => {
+    const generation = ++loadGeneration.current;
+    const isCurrent = () => generation === loadGeneration.current;
     if (!user?.id) {
       setLoading(false);
       return;
     }
 
     try {
-      setLoadFailed(false);
       const { data: entities } = await supabase
         .from("entities")
         .select("id")
@@ -116,11 +112,10 @@ export default function AthleteHomeScreen() {
               .from("programs")
               .select("id,name,duration_weeks")
               .in("entity_id", entityIds)
-              .is("deleted_at", null)
               .throwOnError()
           ).data
         : [];
-      setHasProgram(programs.length > 0);
+      if (!isCurrent()) return;
       const workouts = programs.length
         ? (
             await supabase
@@ -135,7 +130,6 @@ export default function AthleteHomeScreen() {
               .gte("scheduled_date", weekStart)
               .lt("scheduled_date", shiftDay(weekStart, 7))
               .or("is_reference.is.null,is_reference.eq.false")
-              .is("deleted_at", null)
               .order("scheduled_date")
               .throwOnError()
           ).data
@@ -152,9 +146,66 @@ export default function AthleteHomeScreen() {
             ? workoutIds
             : ["00000000-0000-0000-0000-000000000000"],
         )
-        .is("deleted_at", null);
+        .is("deleted_at", null)
+        .throwOnError();
 
-      const loggedIds = new Set((userResults || []).map((r) => r.workout_id));
+      if (!isCurrent()) return;
+      const { data: results } = await supabase
+        .from("workout_results")
+        .select(`
+          id, workout_id, result_type, time_seconds, rounds, reps,
+          weight_kg, count, scale, is_pr, created_at,
+          workout:program_workouts (title)
+        `)
+        .eq("user_id", user.id)
+        .is("deleted_at", null)
+        .order("created_at", { ascending: false })
+        .limit(5)
+        .throwOnError();
+
+      if (!isCurrent()) return;
+      const weekAgo = new Date();
+      weekAgo.setDate(weekAgo.getDate() - 7);
+      const monthAgo = new Date();
+      monthAgo.setMonth(monthAgo.getMonth() - 1);
+
+      const { count: workoutsThisWeek } = await supabase
+        .from("workout_results")
+        .select("*", { count: "exact", head: true })
+        .eq("user_id", user.id)
+        .gte("created_at", weekAgo.toISOString())
+        .is("deleted_at", null)
+        .throwOnError();
+
+      const { count: prsThisMonth } = await supabase
+        .from("personal_records")
+        .select("*", { count: "exact", head: true })
+        .eq("user_id", user.id)
+        .gte("achieved_at", monthAgo.toISOString())
+        .throwOnError();
+
+      if (!isCurrent()) return;
+      if (
+        workoutsThisWeek == null ||
+        !Number.isFinite(workoutsThisWeek) ||
+        prsThisMonth == null ||
+        !Number.isFinite(prsThisMonth)
+      ) {
+        setLoadFailed(true);
+        return;
+      }
+
+      // Publish only a complete snapshot, including confirmed logging status.
+      const recent = results.map((r) => ({
+        ...r,
+        workout: Array.isArray(r.workout)
+          ? (r.workout[0] ?? null)
+          : r.workout,
+        displayValue: formatResult(r),
+      }));
+
+      setHasProgram(programs.length > 0);
+      const loggedIds = new Set(userResults.map((r) => r.workout_id));
       setWeeklyWorkouts(
         workouts.map((w) => ({
           ...w,
@@ -167,68 +218,29 @@ export default function AthleteHomeScreen() {
         })),
       );
 
-      const { data: results } = await supabase
-        .from("workout_results")
-        .select(`
-          id, workout_id, result_type, time_seconds, rounds, reps,
-          weight_kg, count, scale, is_pr, created_at,
-          workout:program_workouts (title)
-        `)
-        .eq("user_id", user.id)
-        .is("deleted_at", null)
-        .order("created_at", { ascending: false })
-        .limit(5);
-
-      setRecentResults(
-        (results || []).map((r) => ({
-          ...r,
-          workout: Array.isArray(r.workout)
-            ? (r.workout[0] ?? null)
-            : r.workout,
-          displayValue: formatResult(r),
-        })),
-      );
-
-      const weekAgo = new Date();
-      weekAgo.setDate(weekAgo.getDate() - 7);
-      const monthAgo = new Date();
-      monthAgo.setMonth(monthAgo.getMonth() - 1);
-
-      const { count: workoutsThisWeek } = await supabase
-        .from("workout_results")
-        .select("*", { count: "exact", head: true })
-        .eq("user_id", user.id)
-        .gte("created_at", weekAgo.toISOString())
-        .is("deleted_at", null);
-
-      const { count: prsThisMonth } = await supabase
-        .from("personal_records")
-        .select("*", { count: "exact", head: true })
-        .eq("user_id", user.id)
-        .gte("achieved_at", monthAgo.toISOString());
-
-      setStats({
-        workoutsThisWeek: workoutsThisWeek || 0,
-        prsThisMonth: prsThisMonth || 0,
-        currentStreak: 0,
-      });
-    } catch (err) {
-      setLoadFailed(true);
+      setRecentResults(recent);
+      setStats({ workoutsThisWeek, prsThisMonth, currentStreak: 0 });
+      setLoadFailed(false);
+    } catch {
+      if (isCurrent()) setLoadFailed(true);
     } finally {
-      setLoading(false);
-      setRefreshing(false);
+      if (isCurrent()) {
+        setLoading(false);
+        setRefreshing(false);
+      }
     }
   }, [user?.id, weekStart]);
 
   useFocusEffect(
     useCallback(() => {
       void fetchData();
+      return () => { loadGeneration.current += 1; };
     }, [fetchData]),
   );
 
   const onRefresh = () => {
     setRefreshing(true);
-    fetchData();
+    return fetchData();
   };
 
   const todayLabel = new Date(selectedDay + "T12:00:00").toLocaleDateString(
@@ -251,13 +263,27 @@ export default function AthleteHomeScreen() {
     );
   }
 
+  const onboarding =
+    user && profile?.id === user.id && profile.onboarding_completed !== true ? (
+      <AthleteOnboardingModal ownerId={user.id} profile={profile} visible />
+    ) : null;
+
+  if (loadFailed) {
+    return (
+      <Screen>
+        {onboarding}
+        <View style={styles.scroll}>
+          <AppText variant="headline">Couldn’t load training</AppText>
+          <AppText>Try again to check your schedule and logged results.</AppText>
+          <HButton label="Try again" loading={refreshing} onPress={onRefresh} />
+        </View>
+      </Screen>
+    );
+  }
+
   return (
     <Screen>
-      <AthleteOnboardingModal
-        profile={profile}
-        visible={showOnboarding}
-        onComplete={handleOnboardingComplete}
-      />
+      {onboarding}
 
       <ScrollView
         contentContainerStyle={styles.scroll}
@@ -354,12 +380,7 @@ export default function AthleteHomeScreen() {
             );
           })}
         </View>
-        {loadFailed ? (
-          <HButton
-            label="Couldn’t load training. Try again"
-            onPress={onRefresh}
-          />
-        ) : todaysWorkouts.length === 0 ? (
+        {todaysWorkouts.length === 0 ? (
           <TrainingPanel
             caption={hasProgram ? "Schedule" : "Halteres"}
             title={
@@ -475,7 +496,7 @@ export default function AthleteHomeScreen() {
                   </AppText>
                 </View>
                 <View style={styles.logRight}>
-                  <AppText variant="title">{result.displayValue}</AppText>
+                  <AppText variant="title">{result.result_type === "weight" ? formatWeightForSystem(result.weight_kg, displayUnits, result.displayValue) : result.displayValue}</AppText>
                   <AppText variant="eyebrow">{result.scale}</AppText>
                 </View>
               </View>

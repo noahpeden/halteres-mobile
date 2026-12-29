@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { supabase } from '@/lib/supabase/client';
 import { ensureAIConsent } from '@/lib/ai/aiConsent';
 import { API_BASE } from '@/lib/api/getApiUrl';
@@ -18,7 +18,6 @@ type TemplateStats = {
   thumbs_up: number;
   thumbs_down: number;
   total: number;
-  recent_notes?: string[];
 };
 
 type ResultFeedback = {
@@ -42,51 +41,54 @@ type ResultFeedback = {
  */
 export function useTemplateFeedback(workoutId: string, gymId?: string) {
   const [userFeedback, setUserFeedback] = useState<TemplateFeedback | null>(null);
-  const [stats, setStats] = useState<TemplateStats>({ thumbs_up: 0, thumbs_down: 0, total: 0 });
+  const [stats, setStats] = useState<TemplateStats | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [loadedId, setLoadedId] = useState<string | null>(null);
+  const request = useRef(0);
 
   const fetchFeedback = useCallback(async () => {
+    const current = ++request.current;
+    setLoadedId(null);
+    setError(null);
+    setUserFeedback(null);
+    setStats(null);
     if (!workoutId) return;
-
+    setLoading(true);
     try {
       const { data: { session } } = await supabase.auth.getSession();
-      if (!session?.access_token) return;
-
+      if (!session?.access_token) throw new Error();
       const response = await fetch(
-        `${API_BASE}/api/workout-feedback/template?workoutId=${workoutId}`,
-        {
-          headers: {
-            Authorization: `Bearer ${session.access_token}`,
-          },
-        }
+        `${API_BASE}/api/workout-feedback/template?workoutId=${encodeURIComponent(workoutId)}`,
+        { headers: { Authorization: `Bearer ${session.access_token}` } }
       );
-
+      if (!response.ok) throw new Error();
       const data = await response.json();
-
-      if (data.userFeedback) {
-        setUserFeedback(data.userFeedback);
-      }
-      if (data.stats) {
-        setStats(data.stats);
-      }
-    } catch (err) {
-      console.error('Error fetching template feedback:', err);
+      if (current !== request.current) return;
+      setUserFeedback(data.userFeedback ?? null);
+      setStats(data.stats);
+      setLoadedId(workoutId);
+    } catch {
+      if (current === request.current) setError('Could not load feedback.');
+    } finally {
+      if (current === request.current) setLoading(false);
     }
   }, [workoutId]);
 
   useEffect(() => {
-    fetchFeedback();
+    void fetchFeedback();
+    return () => { request.current++; };
   }, [fetchFeedback]);
 
   const submitFeedback = async (rating: FeedbackRating, notes?: string) => {
+    const current = ++request.current;
     setLoading(true);
     setError(null);
 
     try {
       const { data: { session } } = await supabase.auth.getSession();
       if (!session?.access_token) {
-        setError('Not authenticated');
+        if (current === request.current) setError('Not authenticated');
         return { success: false, error: 'Not authenticated' };
       }
 
@@ -109,9 +111,11 @@ export function useTemplateFeedback(workoutId: string, gymId?: string) {
 
       const data = await response.json();
 
-      if (data.success) {
+      if (current !== request.current) return { success: false };
+      if (response.ok && data.success) {
         setUserFeedback(data.feedback);
-        setStats(data.stats);
+        setStats(data.stats.total === null ? null : data.stats);
+        if (data.stats.total === null) setError('Feedback saved. Counts unavailable.');
         return { success: true };
       } else {
         setError(data.error || 'Failed to submit feedback');
@@ -119,14 +123,15 @@ export function useTemplateFeedback(workoutId: string, gymId?: string) {
       }
     } catch (err) {
       const errorMessage = err instanceof Error ? err.message : 'Failed to submit feedback';
-      setError(errorMessage);
+      if (current === request.current) setError(errorMessage);
       return { success: false, error: errorMessage };
     } finally {
-      setLoading(false);
+      if (current === request.current) setLoading(false);
     }
   };
 
   const deleteFeedback = async () => {
+    const current = ++request.current;
     setLoading(true);
     try {
       const { data: { session } } = await supabase.auth.getSession();
@@ -142,7 +147,7 @@ export function useTemplateFeedback(workoutId: string, gymId?: string) {
         }
       );
 
-      if (response.ok) {
+      if (response.ok && current === request.current) {
         setUserFeedback(null);
         await fetchFeedback(); // Refresh stats
         return { success: true };
@@ -151,13 +156,14 @@ export function useTemplateFeedback(workoutId: string, gymId?: string) {
     } catch (err) {
       return { success: false };
     } finally {
-      setLoading(false);
+      if (current === request.current) setLoading(false);
     }
   };
 
   return {
-    userFeedback,
-    stats,
+    ready: loadedId === workoutId,
+    userFeedback: loadedId === workoutId ? userFeedback : null,
+    stats: loadedId === workoutId ? stats : null,
     loading,
     error,
     submitFeedback,

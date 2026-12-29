@@ -1,4 +1,6 @@
-import { useState } from "react";
+import { useUnitSystem } from "@/components/providers/UnitSystemProvider";
+import { formatWeightForSystem } from "@/lib/resultWeightDisplay";
+import { useEffect, useRef, useState } from "react";
 import { ScrollView, StyleSheet, View } from "react-native";
 import {
   Button,
@@ -9,6 +11,8 @@ import {
   TextInput,
 } from "react-native-paper";
 import { supabase } from "@/lib/supabase/client";
+import { makeMeasurementDraft, editMeasurementDraft, switchMeasurementDraft } from "@/lib/measurementDraft";
+import { measurementLabel, type UnitSystem } from "@/lib/measurements";
 import { palette } from "@/lib/theme";
 import {
   buildSimpleResultWrite,
@@ -121,9 +125,36 @@ export default function ResultEntryForm({
   const [reps, setReps] = useState(
     existingResult?.reps != null ? String(existingResult.reps) : "",
   );
-  const [weight, setWeight] = useState(
-    existingResult?.weight_kg != null ? String(existingResult.weight_kg) : "",
-  );
+  const { system: preferredUnits } = useUnitSystem();
+  const unitsInitialized = useRef(preferredUnits !== null);
+  const weightTouched = useRef(false);
+  const initialWeight = existingResult?.weight_kg == null ? null : Number(existingResult.weight_kg);
+  const [weightDraft, setWeightDraft] = useState(() => {
+    const draft = makeMeasurementDraft(initialWeight, "weight", preferredUnits ?? "imperial");
+    return initialWeight === 0 ? { ...draft, text: "0", canonical: 0, valid: true } : draft;
+  });
+  useEffect(() => {
+    if (!preferredUnits || unitsInitialized.current || weightTouched.current) return;
+    unitsInitialized.current = true;
+    setWeightDraft((current) => {
+      if (current.valid && current.canonical === 0) return { ...current, system: preferredUnits, text: "0" };
+      return switchMeasurementDraft(current, preferredUnits);
+    });
+  }, [preferredUnits]);
+  const updateWeight = (text: string) => {
+    weightTouched.current = true;
+    setWeightDraft((current) => {
+      if (/^0+(?:\.0*)?$/.test(text)) return { ...current, text, canonical: 0, valid: true };
+      return editMeasurementDraft(current, text);
+    });
+  };
+  const setWeightSystem = (system: UnitSystem) => {
+    weightTouched.current = true;
+    setWeightDraft((current) => {
+      if (current.valid && current.canonical === 0) return { ...current, system, text: "0" };
+      return switchMeasurementDraft(current, system);
+    });
+  };
   const [count, setCount] = useState(
     existingResult?.count != null ? String(existingResult.count) : "",
   );
@@ -169,12 +200,12 @@ export default function ResultEntryForm({
           repsValue = parseInt(reps, 10) || 0;
           break;
         case "weight":
-          if (!weight) {
-            setError("Please enter a weight");
+          if (weightDraft.valid === false || weightDraft.canonical === null) {
+            setError("Please enter a valid weight");
             setLoading(false);
             return;
           }
-          weightKg = parseFloat(weight);
+          weightKg = weightDraft.canonical;
           break;
         case "reps":
         case "distance":
@@ -244,7 +275,7 @@ export default function ResultEntryForm({
       case "rounds_reps":
         return `${result.rounds || 0} + ${result.reps || 0}`;
       case "weight":
-        return `${result.weight_kg} kg`;
+        return formatWeightForSystem(result.weight_kg, weightDraft.system, `${result.weight_kg} kg`);
       default:
         return `${result.count}`;
     }
@@ -335,18 +366,32 @@ export default function ResultEntryForm({
         )}
 
         {resultType === "weight" && (
-          <View style={styles.row}>
-            <TextInput
-              mode="outlined"
-              label="Weight (kg)"
-              value={weight}
-              onChangeText={setWeight}
-              keyboardType="decimal-pad"
-              style={styles.wideInput}
+          <View>
+            <Text>Weight unit</Text>
+            <SegmentedButtons
+              value={weightDraft.system}
+              onValueChange={(value) => {
+                if (value === "metric" || value === "imperial") setWeightSystem(value);
+              }}
+              buttons={[
+                { value: "metric", label: "kg", disabled: loading || weightDraft.valid === false },
+                { value: "imperial", label: "lb", disabled: loading || weightDraft.valid === false },
+              ]}
             />
+            <View style={styles.row}>
+              <TextInput
+                mode="outlined"
+                label={`Weight (${measurementLabel("weight", weightDraft.system)})`}
+                value={weightDraft.text}
+                onChangeText={updateWeight}
+                keyboardType="decimal-pad"
+                disabled={loading}
+                style={styles.wideInput}
+              />
+            </View>
           </View>
         )}
-
+  
         {["reps", "distance", "calories"].includes(resultType) && (
           <View style={styles.row}>
             <TextInput
