@@ -1,3 +1,7 @@
+import { useUnitSystem } from "../../components/providers/UnitSystemProvider";
+import { makeMeasurementDraft } from "../../lib/measurementDraft";
+import { fromMetric, measurementLabel } from "../../lib/measurements";
+import { makeProfileMeasurementDrafts, editProfileMeasurementDraft, prepareProfileMeasurementDrafts, type ProfileMeasurementDrafts } from "../../lib/profileMeasurementDraft";
 import { useRouter } from "expo-router";
 import {
   ChevronRight,
@@ -38,6 +42,7 @@ import { AuthContext } from "@/components/providers/AuthProvider";
 import { AppText } from "@/components/ui/AppText";
 import { Screen } from "@/components/ui/Screen";
 import { useAthleteProfile } from "@/hooks/useAthleteProfile";
+import { prepareProfileEdit, type ProfileEdit } from "@/lib/profileEdit";
 import { ensureAIConsent, useAIConsentStore } from "@/lib/ai/aiConsent";
 import { apiClient } from "@/lib/api/client";
 import { supabase } from "@/lib/supabase/client";
@@ -76,11 +81,18 @@ export default function ProfileScreen() {
   const [refreshing, setRefreshing] = useState(false);
   const [activeTab, setActiveTab] = useState<Tab>("prs");
   const [editModalVisible, setEditModalVisible] = useState(false);
+  const [editOwnerId, setEditOwnerId] = useState<string | null>(null);
+  const [deleteOwnerId, setDeleteOwnerId] = useState<string | null>(null);
+  const [profileSaveError, setProfileSaveError] = useState<string | null>(null);
   const [deleteModalVisible, setDeleteModalVisible] = useState(false);
   const [deleteConfirmText, setDeleteConfirmText] = useState("");
   const [deleteSubmitting, setDeleteSubmitting] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
-  const [editData, setEditData] = useState({
+  const [initialEditData, setInitialEditData] = useState<ProfileEdit | null>(null);
+  const { system: profileUnits, phase: unitsPhase, saving: savingUnits, setSystem: setProfileUnits, reload: reloadUnits } = useUnitSystem();
+  const [measurementDrafts, setMeasurementDrafts] = useState<ProfileMeasurementDrafts | null>(null);
+  const measurementsUsable = !!measurementDrafts && !!profileUnits && !savingUnits && measurementDrafts.squat_1rm.current.system === profileUnits;
+  const [editData, setEditData] = useState<ProfileEdit>({
     display_name: "",
     squat_1rm: "",
     deadlift_1rm: "",
@@ -161,20 +173,6 @@ export default function ProfileScreen() {
     fetchProfileData();
   }, [fetchProfileData]);
 
-  // Populate edit data when profile changes
-  useEffect(() => {
-    if (profile || athleteMetrics) {
-      setEditData({
-        display_name: profile?.display_name || profile?.full_name || "",
-        squat_1rm: athleteMetrics?.squat_1rm?.toString() || "",
-        deadlift_1rm: athleteMetrics?.deadlift_1rm?.toString() || "",
-        bench_1rm: athleteMetrics?.bench_1rm?.toString() || "",
-        mile_time: athleteMetrics?.mile_time || "",
-        weight_kg: athleteMetrics?.weight_kg?.toString() || "",
-        height_cm: athleteMetrics?.height_cm?.toString() || "",
-      });
-    }
-  }, [profile, athleteMetrics]);
 
   const formatPRValue = (pr: any): string => {
     switch (pr.result_type) {
@@ -193,6 +191,15 @@ export default function ProfileScreen() {
     }
   };
 
+  const formatPRWeight = (pr: PersonalRecord): string => {
+    const value = pr.weight_kg;
+    if (profileUnits !== "imperial" || typeof value !== "number" || !Number.isFinite(value)) return pr.displayValue;
+    const pounds = fromMetric(value, "weight", "imperial");
+    if (!Number.isFinite(pounds)) return pr.displayValue;
+    const displayed = Math.abs(pounds) < 0.01 ? pounds : Number(pounds.toFixed(2));
+    return `${displayed} lb`;
+  };
+
   const handleRefresh = () => {
     setRefreshing(true);
     fetchProfileData();
@@ -208,8 +215,25 @@ export default function ProfileScreen() {
   };
 
   const handleEditProfile = () => {
+    if (!user?.id || !profile) return Alert.alert("Profile unavailable", "Please try again.");
+    setEditOwnerId(user.id);
+    const initial: ProfileEdit = {
+        display_name: profile?.display_name || profile?.full_name || "",
+        squat_1rm: athleteMetrics?.squat_1rm?.toString() || "",
+        deadlift_1rm: athleteMetrics?.deadlift_1rm?.toString() || "",
+        bench_1rm: athleteMetrics?.bench_1rm?.toString() || "",
+        mile_time: athleteMetrics?.mile_time || "",
+        weight_kg: athleteMetrics?.weight_kg?.toString() || "",
+        height_cm: athleteMetrics?.height_cm?.toString() || "",
+      };
+    if (savingUnits) return;
+    const drafts = profileUnits ? makeProfileMeasurementDrafts(initial, profileUnits) : null;
+    setMeasurementDrafts(drafts);
+    setInitialEditData(initial);
+    setEditData(initial);
+    setProfileSaveError(null);
     setEditModalVisible(true);
-  };
+    };
 
   // AI data consent (Apple 5.1.2(i)): show the current answer and let the
   // athlete withdraw it or give it here.
@@ -241,31 +265,36 @@ export default function ProfileScreen() {
   const canDelete = deleteConfirmText.trim().toUpperCase() === "DELETE";
 
   const openDeleteModal = () => {
+    if (!user?.id) return Alert.alert("Account unavailable", "Please try again.");
+    setDeleteOwnerId(user.id);
     setDeleteConfirmText("");
     setDeleteError(null);
     setDeleteModalVisible(true);
   };
 
   const handleDeleteAccount = async () => {
+    if (!deleteOwnerId || user?.id !== deleteOwnerId) return setDeleteError("Account changed. Close and reopen deletion.");
     if (!canDelete || deleteSubmitting) return;
     setDeleteSubmitting(true);
     setDeleteError(null);
     try {
       const response = await apiClient.post<{ deleted: boolean }>(
         "/api/mobile/delete-account",
-        { confirmation: "DELETE" },
+        { confirmation: "DELETE" }, deleteOwnerId
       );
       if (!response.deleted) throw new Error("Deletion could not be verified.");
+      const currentAfterDeletion = await supabase.auth.getSession().catch(() => null); if (!currentAfterDeletion || currentAfterDeletion.error || (currentAfterDeletion.data.session && currentAfterDeletion.data.session.user.id !== deleteOwnerId)) return;
       revokeAIConsent();
       setDeleteModalVisible(false);
       Alert.alert("Account Deleted", "Your account has been deleted.", [
         {
           text: "OK",
           onPress: async () => {
+            const current = await supabase.auth.getSession().catch(() => null); if (!current || current.error || (current.data.session && current.data.session.user.id !== deleteOwnerId)) return; if (!current.data.session) { router.replace("/(auth)/login"); return; }
             try {
               await signOut();
             } finally {
-              router.replace("/(auth)/login");
+              const afterSignOut = await supabase.auth.getSession().catch(() => null); if (afterSignOut && !afterSignOut.error && !afterSignOut.data.session) router.replace("/(auth)/login");
             }
           },
         },
@@ -278,10 +307,43 @@ export default function ProfileScreen() {
   };
 
   const handleSaveProfile = async () => {
-    const result = await updateProfile(editData);
-    if (result.success) {
-      setEditModalVisible(false);
+    if (!editOwnerId || user?.id !== editOwnerId) return setProfileSaveError("Account changed. Close and reopen the editor.");
+    setProfileSaveError(null);
+    if (!initialEditData) {
+      setProfileSaveError("Could not open changes. Close and try again.");
+      return;
     }
+    const prepared = prepareProfileEdit(initialEditData, editData);
+    if (!prepared.ok) {
+      const labels: Record<keyof ProfileEdit, string> = {
+        display_name: "Display name", mile_time: "Mile time", squat_1rm: "Squat 1RM",
+        deadlift_1rm: "Deadlift 1RM", bench_1rm: "Bench 1RM", weight_kg: "Weight", height_cm: "Height",
+      };
+      const label = labels[prepared.field];
+      setProfileSaveError(prepared.reason === "blank"
+        ? label + " cannot be cleared here. Restore it or enter a value."
+        : "Enter a positive number for " + label + " using a decimal point.");
+      return;
+    }
+    if (measurementDrafts && !measurementsUsable) {
+      setProfileSaveError("Units are unavailable or changed. Close and reopen the editor.");
+      return;
+    }
+    const measurement = measurementDrafts ? prepareProfileMeasurementDrafts(measurementDrafts) : { ok: true as const, update: {} };
+    if (!measurement.ok) {
+      const labels = { squat_1rm: "Squat 1RM", deadlift_1rm: "Deadlift 1RM", bench_1rm: "Bench 1RM", weight_kg: "Weight", height_cm: "Height" };
+      const label = labels[measurement.field];
+      setProfileSaveError(measurement.reason === "blank" ? label + " cannot be cleared here. Restore it or enter a value." : "Enter a positive number for " + label + " using a decimal point.");
+      return;
+    }
+    const updates = { ...prepared.update, ...measurement.update };
+    if (Object.keys(updates).length === 0) {
+      setEditModalVisible(false);
+      return;
+    }
+    const result = await updateProfile(updates, editOwnerId);
+    if (result.success) setEditModalVisible(false);
+    else if (!("busy" in result && result.busy)) setProfileSaveError("Could not confirm your changes. Please try again.");
   };
 
   // Group PRs by category
@@ -417,7 +479,7 @@ export default function ProfileScreen() {
                         </View>
                         <View style={styles.prValue}>
                           <Text variant="titleLarge" style={styles.prValueText}>
-                            {pr.displayValue}
+                            {pr.result_type === "weight" ? formatPRWeight(pr) : pr.displayValue}
                           </Text>
                           <Chip compact mode="flat" style={styles.prScaleChip}>
                             {pr.scale?.toUpperCase() || "RX"}
@@ -447,24 +509,25 @@ export default function ProfileScreen() {
                 <IconButton
                   icon={() => <Edit3 size={18} color={palette.blue} />}
                   onPress={handleEditProfile}
+            disabled={savingUnits}
                   size={20}
                 />
               </View>
               <View style={styles.metricsGrid}>
                 <MetricItem
                   label="Back Squat 1RM"
-                  value={athleteMetrics?.squat_1rm}
-                  unit="kg"
+                  value={profileUnits ? makeMeasurementDraft(athleteMetrics?.squat_1rm ?? null, "weight", profileUnits).text : null}
+                  unit={profileUnits ? measurementLabel("weight", profileUnits) : undefined}
                 />
                 <MetricItem
                   label="Deadlift 1RM"
-                  value={athleteMetrics?.deadlift_1rm}
-                  unit="kg"
+                  value={profileUnits ? makeMeasurementDraft(athleteMetrics?.deadlift_1rm ?? null, "weight", profileUnits).text : null}
+                  unit={profileUnits ? measurementLabel("weight", profileUnits) : undefined}
                 />
                 <MetricItem
                   label="Bench Press 1RM"
-                  value={athleteMetrics?.bench_1rm}
-                  unit="kg"
+                  value={profileUnits ? makeMeasurementDraft(athleteMetrics?.bench_1rm ?? null, "weight", profileUnits).text : null}
+                  unit={profileUnits ? measurementLabel("weight", profileUnits) : undefined}
                 />
                 <MetricItem
                   label="Mile Time"
@@ -473,7 +536,17 @@ export default function ProfileScreen() {
               </View>
             </Surface>
 
-            {/* Body Metrics */}
+            <Surface style={styles.metricsCard} elevation={1}>
+  <Text variant="titleSmall">Profile units (this device)</Text>
+  {unitsPhase === "loading" && <Text>Loading units...</Text>}
+  {unitsPhase === "error" && <Text accessibilityRole="alert">Could not load or save units. Choose a system or retry.</Text>}
+  <View style={styles.modalInputRow}>
+    <Button style={{ flex: 1 }} mode={profileUnits === "metric" ? "contained" : "outlined"} disabled={savingUnits || unitsPhase === "loading"} accessibilityState={{ selected: profileUnits === "metric" }} onPress={() => void setProfileUnits("metric")}>Metric (kg, cm)</Button>
+    <Button style={{ flex: 1 }} mode={profileUnits === "imperial" ? "contained" : "outlined"} disabled={savingUnits || unitsPhase === "loading"} accessibilityState={{ selected: profileUnits === "imperial" }} onPress={() => void setProfileUnits("imperial")}>Imperial (lb, in)</Button>
+  </View>
+  {unitsPhase === "error" && <Button disabled={savingUnits} onPress={() => void reloadUnits()}>Retry</Button>}
+</Surface>
+{/* Body Metrics */}
             <Surface style={styles.metricsCard} elevation={1}>
               <View style={styles.metricsTitleRow}>
                 <Text variant="titleMedium" style={styles.metricsTitle}>
@@ -483,13 +556,13 @@ export default function ProfileScreen() {
               <View style={styles.metricsGrid}>
                 <MetricItem
                   label="Weight"
-                  value={athleteMetrics?.weight_kg}
-                  unit="kg"
+                  value={profileUnits ? makeMeasurementDraft(athleteMetrics?.weight_kg ?? null, "weight", profileUnits).text : null}
+                  unit={profileUnits ? measurementLabel("weight", profileUnits) : undefined}
                 />
                 <MetricItem
                   label="Height"
-                  value={athleteMetrics?.height_cm}
-                  unit="cm"
+                  value={profileUnits ? makeMeasurementDraft(athleteMetrics?.height_cm ?? null, "height", profileUnits).text : null}
+                  unit={profileUnits ? measurementLabel("height", profileUnits) : undefined}
                 />
               </View>
             </Surface>
@@ -498,6 +571,7 @@ export default function ProfileScreen() {
               mode="outlined"
               icon={() => <Edit3 size={16} color={palette.blue} />}
               onPress={handleEditProfile}
+            disabled={savingUnits}
               style={styles.editButton}
             >
               Edit My Metrics
@@ -530,6 +604,7 @@ export default function ProfileScreen() {
             left={(props) => <List.Icon {...props} icon="account-edit" />}
             right={() => <ChevronRight size={20} color="#666" />}
             onPress={handleEditProfile}
+            disabled={savingUnits}
             style={styles.listItem}
           />
           <List.Item
@@ -601,6 +676,7 @@ export default function ProfileScreen() {
         <Modal
           visible={editModalVisible}
           onDismiss={() => setEditModalVisible(false)}
+          onRequestClose={() => { if (!savingProfile) setEditModalVisible(false); }}
           animationType="slide"
           presentationStyle="pageSheet"
         >
@@ -612,6 +688,7 @@ export default function ProfileScreen() {
               <IconButton
                 icon={() => <X size={24} color="#666" />}
                 onPress={() => setEditModalVisible(false)}
+                disabled={savingProfile}
               />
             </View>
 
@@ -622,6 +699,7 @@ export default function ProfileScreen() {
               <TextInput
                 label="Display Name"
                 value={editData.display_name}
+                editable={!savingProfile}
                 onChangeText={(text) =>
                   setEditData({ ...editData, display_name: text })
                 }
@@ -629,26 +707,33 @@ export default function ProfileScreen() {
                 style={styles.modalInput}
               />
 
-              <Text variant="titleSmall" style={styles.modalSectionTitle}>
+              {!measurementsUsable && (
+            <Text accessibilityRole="alert" style={styles.deleteError}>
+              {measurementDrafts ? "Units changed or are unavailable. Close this editor and retry before saving." : "Measurements are unavailable. Close and retry, or contact support. You can still save your name or mile time."}
+            </Text>
+          )}
+          <Text variant="titleSmall" style={styles.modalSectionTitle}>
                 Strength Metrics
               </Text>
 
               <View style={styles.modalInputRow}>
                 <TextInput
-                  label="Squat 1RM (kg)"
-                  value={editData.squat_1rm}
+                  label={"Squat 1RM (" + (profileUnits ? measurementLabel("weight", profileUnits) : "") + ")"}
+                  value={measurementsUsable ? measurementDrafts?.squat_1rm.current.text ?? "" : ""}
+                  editable={measurementsUsable && !savingProfile}
                   onChangeText={(text) =>
-                    setEditData({ ...editData, squat_1rm: text })
+                    setMeasurementDrafts((drafts) => drafts ? editProfileMeasurementDraft(drafts, "squat_1rm", text) : null)
                   }
                   mode="outlined"
                   keyboardType="numeric"
                   style={styles.modalInputHalf}
                 />
                 <TextInput
-                  label="Deadlift 1RM (kg)"
-                  value={editData.deadlift_1rm}
+                  label={"Deadlift 1RM (" + (profileUnits ? measurementLabel("weight", profileUnits) : "") + ")"}
+                  value={measurementsUsable ? measurementDrafts?.deadlift_1rm.current.text ?? "" : ""}
+                  editable={measurementsUsable && !savingProfile}
                   onChangeText={(text) =>
-                    setEditData({ ...editData, deadlift_1rm: text })
+                    setMeasurementDrafts((drafts) => drafts ? editProfileMeasurementDraft(drafts, "deadlift_1rm", text) : null)
                   }
                   mode="outlined"
                   keyboardType="numeric"
@@ -658,10 +743,11 @@ export default function ProfileScreen() {
 
               <View style={styles.modalInputRow}>
                 <TextInput
-                  label="Bench 1RM (kg)"
-                  value={editData.bench_1rm}
+                  label={"Bench 1RM (" + (profileUnits ? measurementLabel("weight", profileUnits) : "") + ")"}
+                  value={measurementsUsable ? measurementDrafts?.bench_1rm.current.text ?? "" : ""}
+                  editable={measurementsUsable && !savingProfile}
                   onChangeText={(text) =>
-                    setEditData({ ...editData, bench_1rm: text })
+                    setMeasurementDrafts((drafts) => drafts ? editProfileMeasurementDraft(drafts, "bench_1rm", text) : null)
                   }
                   mode="outlined"
                   keyboardType="numeric"
@@ -670,6 +756,7 @@ export default function ProfileScreen() {
                 <TextInput
                   label="Mile Time"
                   value={editData.mile_time}
+                  editable={!savingProfile}
                   onChangeText={(text) =>
                     setEditData({ ...editData, mile_time: text })
                   }
@@ -685,20 +772,22 @@ export default function ProfileScreen() {
 
               <View style={styles.modalInputRow}>
                 <TextInput
-                  label="Weight (kg)"
-                  value={editData.weight_kg}
+                  label={"Weight (" + (profileUnits ? measurementLabel("weight", profileUnits) : "") + ")"}
+                  value={measurementsUsable ? measurementDrafts?.weight_kg.current.text ?? "" : ""}
+                  editable={measurementsUsable && !savingProfile}
                   onChangeText={(text) =>
-                    setEditData({ ...editData, weight_kg: text })
+                    setMeasurementDrafts((drafts) => drafts ? editProfileMeasurementDraft(drafts, "weight_kg", text) : null)
                   }
                   mode="outlined"
                   keyboardType="numeric"
                   style={styles.modalInputHalf}
                 />
                 <TextInput
-                  label="Height (cm)"
-                  value={editData.height_cm}
+                  label={"Height (" + (profileUnits ? measurementLabel("height", profileUnits) : "") + ")"}
+                  value={measurementsUsable ? measurementDrafts?.height_cm.current.text ?? "" : ""}
+                  editable={measurementsUsable && !savingProfile}
                   onChangeText={(text) =>
-                    setEditData({ ...editData, height_cm: text })
+                    setMeasurementDrafts((drafts) => drafts ? editProfileMeasurementDraft(drafts, "height_cm", text) : null)
                   }
                   mode="outlined"
                   keyboardType="numeric"
@@ -706,12 +795,14 @@ export default function ProfileScreen() {
                 />
               </View>
             </ScrollView>
+            {profileSaveError && <Text accessibilityRole="alert" accessibilityLiveRegion="polite" style={styles.deleteError}>{profileSaveError}</Text>}
 
             <View style={styles.modalFooter}>
               <Button
                 mode="outlined"
                 onPress={() => setEditModalVisible(false)}
                 style={styles.modalCancelButton}
+                disabled={savingProfile}
               >
                 Cancel
               </Button>

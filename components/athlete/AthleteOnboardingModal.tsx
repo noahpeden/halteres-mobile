@@ -10,6 +10,9 @@ import {
 } from "react-native-paper";
 import { useAthleteProfile } from "@/hooks/useAthleteProfile";
 import { palette } from "@/lib/theme";
+import { prepareProfileEdit } from "@/lib/profileEdit";
+import { measurementLabel, type UnitSystem } from "@/lib/measurements";
+import { makeProfileMeasurementDrafts, editProfileMeasurementDraft, switchProfileMeasurementDrafts, prepareProfileMeasurementDrafts } from "@/lib/profileMeasurementDraft";
 
 type Profile = {
   display_name?: string | null;
@@ -23,10 +26,10 @@ type Profile = {
 };
 
 type Props = {
+  ownerId: string;
   profile?: Profile | null;
   gymName?: string;
   visible: boolean;
-  onComplete: () => void;
 };
 
 const ONBOARDING_STEPS = [
@@ -37,12 +40,12 @@ const ONBOARDING_STEPS = [
 ];
 
 export default function AthleteOnboardingModal({
+  ownerId,
   profile,
   gymName: _gymName,
   visible,
-  onComplete,
 }: Props) {
-  const { updateProfile, loading: saving } = useAthleteProfile();
+  const { updateProfile, loading: saving, error: saveError } = useAthleteProfile();
   const [currentStep, setCurrentStep] = useState(0);
   const [formData, setFormData] = useState({
     display_name: profile?.display_name || profile?.full_name || "",
@@ -54,7 +57,39 @@ export default function AthleteOnboardingModal({
     height_cm: profile?.height_cm?.toString() || "",
   });
 
+  const [initialFormData] = useState(formData);
+  const [validationError, setValidationError] = useState<string | null>(null);
+  const [measurementUnits, setMeasurementUnits] = useState<UnitSystem>("metric");
+  const [measurementDrafts, setMeasurementDrafts] = useState(() => makeProfileMeasurementDrafts(initialFormData, "metric"));
+
+  const switchUnits = (next: UnitSystem) => {
+    if (!measurementDrafts) return;
+    const switched = switchProfileMeasurementDrafts(measurementDrafts, next);
+    if (!switched) {
+      setValidationError("Fix invalid measurements before changing units.");
+      return;
+    }
+    setMeasurementDrafts(switched);
+    setMeasurementUnits(next);
+    setValidationError(null);
+  };
+
+  const validate = () => {
+    if (!formData.display_name.trim()) {
+      setValidationError("Enter a display name.");
+      return { ok: false as const, field: "display_name" as const, reason: "blank" as const };
+    }
+    const base = prepareProfileEdit(initialFormData, formData);
+    const measurement = measurementDrafts ? prepareProfileMeasurementDrafts(measurementDrafts) : { ok: true as const, update: {} };
+    const result = !base.ok ? base : !measurement.ok ? measurement : { ok: true as const, update: { ...base.update, ...measurement.update } };
+    setValidationError(result.ok ? null : result.reason === "number"
+      ? "Enter a positive number for each changed measurement."
+      : "Blank edits cannot clear saved values. Restore or enter a new value.");
+    return result;
+  };
+
   const handleNext = () => {
+    if (currentStep > 0 && validate().ok === false) return;
     if (currentStep < ONBOARDING_STEPS.length - 1) {
       setCurrentStep(currentStep + 1);
     }
@@ -67,14 +102,17 @@ export default function AthleteOnboardingModal({
   };
 
   const handleComplete = async () => {
-    const result = await updateProfile({
-      ...formData,
-      onboarding_completed: true,
-    });
-
-    if (result.success) {
-      onComplete();
+    const validation = validate();
+    if (validation.ok === false) {
+      setCurrentStep(validation.field === "display_name" ? 1 : 2);
+      return;
     }
+    await updateProfile({
+      display_name: formData.display_name,
+      mile_time: formData.mile_time,
+      ...validation.update,
+      onboarding_completed: true,
+    }, ownerId);
   };
 
   const renderStep = () => {
@@ -155,13 +193,20 @@ export default function AthleteOnboardingModal({
               Optional: Add your current PRs to personalize your experience
             </Text>
 
-            <View style={styles.metricsGrid}>
+            <Text variant="titleSmall">Units for these entries only</Text>
+          <View style={{ flexDirection: "row", gap: 8 }}>
+            <Button mode={measurementUnits === "metric" ? "contained" : "outlined"} disabled={!measurementDrafts || saving} accessibilityState={{ selected: measurementUnits === "metric" }} onPress={() => switchUnits("metric")}>Metric (kg, cm)</Button>
+            <Button mode={measurementUnits === "imperial" ? "contained" : "outlined"} disabled={!measurementDrafts || saving} accessibilityState={{ selected: measurementUnits === "imperial" }} onPress={() => switchUnits("imperial")}>Imperial (lb, in)</Button>
+          </View>
+          {!measurementDrafts && <Text accessibilityRole="alert">Measurements are unavailable. You can add them later in your profile.</Text>}
+          <View style={styles.metricsGrid}>
               <View style={styles.metricField}>
                 <TextInput
-                  label="Squat 1RM (kg)"
-                  value={formData.squat_1rm}
+                  label={"Squat 1RM (" + measurementLabel("weight", measurementUnits) + ")"}
+                  value={measurementDrafts?.squat_1rm.current.text ?? ""}
+                  editable={!!measurementDrafts && !saving}
                   onChangeText={(text) =>
-                    setFormData({ ...formData, squat_1rm: text })
+                    setMeasurementDrafts((drafts) => drafts ? editProfileMeasurementDraft(drafts, "squat_1rm", text) : null)
                   }
                   mode="outlined"
                   keyboardType="numeric"
@@ -170,10 +215,11 @@ export default function AthleteOnboardingModal({
               </View>
               <View style={styles.metricField}>
                 <TextInput
-                  label="Deadlift 1RM (kg)"
-                  value={formData.deadlift_1rm}
+                  label={"Deadlift 1RM (" + measurementLabel("weight", measurementUnits) + ")"}
+                  value={measurementDrafts?.deadlift_1rm.current.text ?? ""}
+                  editable={!!measurementDrafts && !saving}
                   onChangeText={(text) =>
-                    setFormData({ ...formData, deadlift_1rm: text })
+                    setMeasurementDrafts((drafts) => drafts ? editProfileMeasurementDraft(drafts, "deadlift_1rm", text) : null)
                   }
                   mode="outlined"
                   keyboardType="numeric"
@@ -182,10 +228,11 @@ export default function AthleteOnboardingModal({
               </View>
               <View style={styles.metricField}>
                 <TextInput
-                  label="Bench 1RM (kg)"
-                  value={formData.bench_1rm}
+                  label={"Bench 1RM (" + measurementLabel("weight", measurementUnits) + ")"}
+                  value={measurementDrafts?.bench_1rm.current.text ?? ""}
+                  editable={!!measurementDrafts && !saving}
                   onChangeText={(text) =>
-                    setFormData({ ...formData, bench_1rm: text })
+                    setMeasurementDrafts((drafts) => drafts ? editProfileMeasurementDraft(drafts, "bench_1rm", text) : null)
                   }
                   mode="outlined"
                   keyboardType="numeric"
@@ -212,10 +259,11 @@ export default function AthleteOnboardingModal({
             <View style={styles.metricsGrid}>
               <View style={styles.metricField}>
                 <TextInput
-                  label="Weight (kg)"
-                  value={formData.weight_kg}
+                  label={"Weight (" + measurementLabel("weight", measurementUnits) + ")"}
+                  value={measurementDrafts?.weight_kg.current.text ?? ""}
+                  editable={!!measurementDrafts && !saving}
                   onChangeText={(text) =>
-                    setFormData({ ...formData, weight_kg: text })
+                    setMeasurementDrafts((drafts) => drafts ? editProfileMeasurementDraft(drafts, "weight_kg", text) : null)
                   }
                   mode="outlined"
                   keyboardType="numeric"
@@ -224,10 +272,11 @@ export default function AthleteOnboardingModal({
               </View>
               <View style={styles.metricField}>
                 <TextInput
-                  label="Height (cm)"
-                  value={formData.height_cm}
+                  label={"Height (" + measurementLabel("height", measurementUnits) + ")"}
+                  value={measurementDrafts?.height_cm.current.text ?? ""}
+                  editable={!!measurementDrafts && !saving}
                   onChangeText={(text) =>
-                    setFormData({ ...formData, height_cm: text })
+                    setMeasurementDrafts((drafts) => drafts ? editProfileMeasurementDraft(drafts, "height_cm", text) : null)
                   }
                   mode="outlined"
                   keyboardType="numeric"
@@ -307,8 +356,9 @@ export default function AthleteOnboardingModal({
 
         {/* Content */}
         <View style={styles.content}>{renderStep()}</View>
-
-        {/* Navigation */}
+        {validationError ? <Text accessibilityLiveRegion="polite" style={{ color: "#B42318", marginBottom: 8 }}>{validationError}</Text> : null}
+        {saveError ? <Text accessibilityLiveRegion="polite" style={{ color: "#B42318", marginBottom: 8 }}>Could not complete setup. Please try again.</Text> : null}
+                {/* Navigation */}
         <View style={styles.navRow}>
           {currentStep > 0 && currentStep < ONBOARDING_STEPS.length - 1 && (
             <Button mode="text" onPress={handleBack}>
@@ -323,7 +373,7 @@ export default function AthleteOnboardingModal({
                 : "Next"}
             </Button>
           ) : (
-            <Button mode="contained" onPress={handleComplete} loading={saving}>
+            <Button mode="contained" onPress={handleComplete} loading={saving} disabled={saving}>
               Let's Go!
             </Button>
           )}

@@ -1,3 +1,5 @@
+import { useUnitSystem } from "@/components/providers/UnitSystemProvider";
+import { formatWeightForSystem } from "@/lib/resultWeightDisplay";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { ChevronLeft } from "lucide-react-native";
 import { useCallback, useContext, useEffect, useMemo, useState } from "react";
@@ -108,6 +110,7 @@ function getDefaultResultType(
 }
 
 export default function WorkoutDetailScreen() {
+  const { system: displayUnits } = useUnitSystem();
   const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
   const { user, session } = useContext(AuthContext);
@@ -375,7 +378,7 @@ export default function WorkoutDetailScreen() {
               </View>
               <View style={styles.resultContent}>
                 <Text variant="displaySmall" style={styles.resultValue}>
-                  {userResult.displayValue}
+                  {userResult.result_type === "weight" ? formatWeightForSystem(userResult.weight_kg, displayUnits, userResult.displayValue) : userResult.displayValue}
                 </Text>
                 {userResult.is_pr && (
                   <View style={styles.prBadge}>

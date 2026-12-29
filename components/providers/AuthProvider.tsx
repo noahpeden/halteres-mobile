@@ -6,6 +6,7 @@ import {
   useCallback,
   useEffect,
   useMemo,
+  useRef,
   useState,
 } from "react";
 import { supabase } from "@/lib/supabase/client";
@@ -13,7 +14,14 @@ import { supabase } from "@/lib/supabase/client";
 // Types
 type UserRole = "coach" | "athlete";
 
+const PROFILE_READ_TIMEOUT_MS = 15000;
+
+type ProfileOwner = { userId: string; generation: number };
+type ProfileIssue = "missing" | "failed" | null;
+type ProfileConfirmation = { profile: Profile; isCurrent: () => boolean };
+
 type Profile = {
+  id: string;
   role: UserRole;
   display_name: string | null;
   full_name: string | null;
@@ -54,7 +62,9 @@ type AuthContextType = {
   // Profile
   profile: Profile | null;
   loadingProfile: boolean;
-  refetchProfile: () => Promise<void>;
+  profileIssue: ProfileIssue;
+  profileGeneration: number;
+  refetchProfile: () => Promise<ProfileConfirmation | null>;
   // Role
   role: UserRole;
   isAthlete: boolean;
@@ -71,90 +81,102 @@ export const AuthContext = createContext<AuthContextType>({
   signOut: async () => {},
   profile: null,
   loadingProfile: true,
-  refetchProfile: async () => {},
+  profileIssue: null,
+  profileGeneration: 0,
+  refetchProfile: async () => null,
   role: "athlete",
   isAthlete: true,
   athleteMetrics: null,
 });
 
 export function AuthProvider({ children }: PropsWithChildren) {
-  const [user, setUser] = useState<User | null>(null);
   const [session, setSession] = useState<Session | null>(null);
+  const user = session?.user ?? null;
   const [isLoading, setIsLoading] = useState(true);
-  const [profile, setProfile] = useState<Profile | null>(null);
-  const [loadingProfile, setLoadingProfile] = useState(true);
+  const [profileOwner, setProfileOwner] = useState<ProfileOwner | null>(null);
+  const profileOwnerRef = useRef<ProfileOwner | null>(null);
+  const [profileState, setProfileState] = useState<Profile | null>(null);
+  const profile = profileState && profileState.id === user?.id ? profileState : null;
+  const generationRef = useRef(0);
+  const profileRequestRef = useRef<AbortController | null>(null);
+  const [profileIssue, setProfileIssue] = useState<ProfileIssue>(null);
+  const loadingProfile = !!user && !profile && !profileIssue;
 
-  // Fetch profile
-  const fetchProfile = useCallback(async (userId: string) => {
-    if (!userId) {
-      setProfile(null);
-      setLoadingProfile(false);
-      return;
-    }
-    setLoadingProfile(true);
+  const fetchProfile = useCallback(async (owner: ProfileOwner): Promise<ProfileConfirmation | null> => {
+    if (profileOwnerRef.current !== owner) return null;
+    profileRequestRef.current?.abort();
+    const request = new AbortController();
+    profileRequestRef.current = request;
+    const isLatest = () => profileOwnerRef.current === owner && profileRequestRef.current === request;
+    const isCurrent = () => isLatest() && !request.signal.aborted;
+    setProfileIssue(null);
+    const interrupted = new Promise<null>((resolve) => {
+      request.signal.addEventListener("abort", () => resolve(null), { once: true });
+    });
+    const timeout = setTimeout(() => request.abort(), PROFILE_READ_TIMEOUT_MS);
     try {
-      const { data, error } = await supabase
+      const query = supabase
         .from("profiles")
-        .select(
-          `role, display_name, full_name, profile_photo_url, notification_preferences,
-           onboarding_completed, bench_1rm, squat_1rm, deadlift_1rm, weight_kg, height_cm, mile_time,
-           gender, recovery_score, injury_history`,
-        )
-        .eq("id", userId)
+        .select("id, role, display_name, full_name, profile_photo_url, notification_preferences, onboarding_completed, bench_1rm, squat_1rm, deadlift_1rm, weight_kg, height_cm, mile_time, gender, recovery_score, injury_history")
+        .eq("id", owner.userId)
+        .abortSignal(request.signal)
         .maybeSingle();
-
-      if (error) {
-        if (error.code === "PGRST116") {
-          console.log("No profile found for user");
-          setProfile(null);
-        } else {
-          console.error("Error fetching profile:", error);
-          setProfile(null);
-        }
-      } else {
-        setProfile(data as Profile);
+      const result = await Promise.race([query, interrupted]);
+      if (!isLatest()) return null;
+      if (!result || request.signal.aborted || result.error) {
+        setProfileIssue("failed");
+        return null;
       }
-    } catch (error) {
-      console.error("Unexpected error fetching profile:", error);
-      setProfile(null);
+      if (!result.data || result.data.id !== owner.userId) {
+        setProfileIssue(result.data ? "failed" : "missing");
+        return null;
+      }
+      const refreshedProfile = result.data as Profile;
+      setProfileState(refreshedProfile);
+      return { profile: refreshedProfile, isCurrent };
+    } catch {
+      if (isLatest()) setProfileIssue("failed");
+      return null;
     } finally {
-      setLoadingProfile(false);
+      clearTimeout(timeout);
     }
   }, []);
 
   useEffect(() => {
-    // Get initial session
+    let active = true;
+    let authEventSeen = false;
+    const applySession = (nextSession: Session | null) => {
+      const nextId = nextSession?.user.id ?? null;
+      if ((profileOwnerRef.current?.userId ?? null) !== nextId) {
+        profileRequestRef.current?.abort();
+        profileRequestRef.current = null;
+        profileOwnerRef.current = nextId ? { userId: nextId, generation: ++generationRef.current } : null;
+        setProfileOwner(profileOwnerRef.current);
+        setProfileState(null);
+        setProfileIssue(null);
+      }
+      useAIConsentStore.getState().setAccount(nextSession?.user.id);
+      setSession(nextSession);
+      setIsLoading(false);
+      if (profileOwnerRef.current) void fetchProfile(profileOwnerRef.current);
+    };
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, nextSession) => {
+      if (!active) return;
+      authEventSeen = true;
+      applySession(nextSession);
+    });
     supabase.auth.getSession().then(({ data: { session } }) => {
-      useAIConsentStore.getState().setAccount(session?.user.id);
-      setSession(session);
-      setUser(session?.user ?? null);
-      setIsLoading(false);
-
-      if (session?.user?.id) {
-        fetchProfile(session.user.id);
-      } else {
-        setLoadingProfile(false);
-      }
+      if (active && !authEventSeen) applySession(session);
+    }).catch(() => {
+      if (active && !authEventSeen) applySession(null);
     });
-
-    // Listen for auth changes
-    const {
-      data: { subscription },
-    } = supabase.auth.onAuthStateChange((_event, session) => {
-      useAIConsentStore.getState().setAccount(session?.user.id);
-      setSession(session);
-      setUser(session?.user ?? null);
-      setIsLoading(false);
-
-      if (session?.user?.id) {
-        fetchProfile(session.user.id);
-      } else {
-        setProfile(null);
-        setLoadingProfile(false);
-      }
-    });
-
-    return () => subscription.unsubscribe();
+    return () => {
+      active = false;
+      profileOwnerRef.current = null;
+      profileRequestRef.current?.abort();
+      profileRequestRef.current = null;
+      subscription.unsubscribe();
+    };
   }, [fetchProfile]);
 
   const signIn = async (email: string, password: string) => {
@@ -235,8 +257,10 @@ export function AuthProvider({ children }: PropsWithChildren) {
       // Profile
       profile,
       loadingProfile,
+      profileIssue,
+      profileGeneration: profileOwner?.generation ?? 0,
       refetchProfile: () =>
-        user?.id ? fetchProfile(user.id) : Promise.resolve(),
+        profileOwner ? fetchProfile(profileOwner) : Promise.resolve(null),
       // Role
       role: (profile?.role || "athlete") as UserRole,
       isAthlete,
@@ -259,6 +283,8 @@ export function AuthProvider({ children }: PropsWithChildren) {
       isLoading,
       profile,
       loadingProfile,
+      profileIssue,
+      profileOwner,
       fetchProfile,
       isAthlete,
     ],

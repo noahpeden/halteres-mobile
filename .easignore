@@ -21,3 +21,8 @@ google-service-account.json
 # Keep internal documentation and preview images out of remote builds
 docs/
 *.md
+
+# Exclude local editor, Finder and Supabase CLI state
+.DS_Store
+.vscode/
+supabase/.temp/

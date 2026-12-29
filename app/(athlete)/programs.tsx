@@ -14,7 +14,8 @@ import { palette } from "@/lib/theme";
 
 export default function AthleteProgramsScreen() {
   const router = useRouter();
-  const { data: programs, isLoading, refetch } = usePrograms();
+  const { data: programs, isLoading, isError, isFetching, refetch } =
+    usePrograms();
   const [refreshing, setRefreshing] = useState(false);
 
   const onRefresh = async () => {
@@ -26,6 +27,17 @@ export default function AthleteProgramsScreen() {
   const handleCreateProgram = () => {
     router.push("/(athlete)/programs/create");
   };
+
+  if (isError) {
+    return (
+      <Screen>
+        <View style={styles.scroll}>
+          <AppText variant="headline">Couldn’t load programs</AppText>
+          <HButton label="Try again" loading={isFetching} onPress={onRefresh} />
+        </View>
+      </Screen>
+    );
+  }
 
   return (
     <Screen>
@@ -59,11 +71,11 @@ export default function AthleteProgramsScreen() {
           onPress={handleCreateProgram}
         />
 
-        {isLoading ? (
+        {isLoading || !programs ? (
           <View style={styles.loading}>
             <ActivityIndicator size="large" color={palette.blue} />
           </View>
-        ) : programs && programs.length > 0 ? (
+        ) : programs.length > 0 ? (
           <View style={styles.list}>
             {programs.map((program) => (
               <ProgramCard key={program.id} program={program} />

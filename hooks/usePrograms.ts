@@ -90,7 +90,6 @@ export function usePrograms() {
         .from("programs")
         .select("*")
         .in("entity_id", entityIds)
-        .is("deleted_at", null)
         .order("created_at", { ascending: false });
 
       if (error) throw error;

@@ -2,13 +2,21 @@ import { supabase } from "@/lib/supabase/client";
 import { API_BASE } from "@/lib/api/getApiUrl";
 
 export class ApiClient {
-  private async getAuthHeader(): Promise<HeadersInit> {
-    const {
-      data: { session },
-    } = await supabase.auth.getSession();
+  private async getAuthHeader(expectedUserId?: string): Promise<HeadersInit> {
+    let session;
+    try {
+      const result = await supabase.auth.getSession();
+      session = result.data.session;
+    } catch {
+      throw new Error("Unable to check authentication");
+    }
 
     if (!session?.access_token) {
       throw new Error("No authentication token");
+    }
+
+    if (expectedUserId !== undefined && session.user?.id !== expectedUserId) {
+      throw new Error("Account changed. Please try again.");
     }
 
     return {
@@ -17,85 +25,63 @@ export class ApiClient {
     };
   }
 
-  async get<T>(endpoint: string): Promise<T> {
-    const headers = await this.getAuthHeader();
-    const response = await fetch(`${API_BASE}${endpoint}`, {
-      method: "GET",
-      headers,
+  private async request<T>(
+    method: "GET" | "POST" | "PUT" | "DELETE",
+    endpoint: string,
+    data?: unknown,
+    expectedUserId?: string,
+  ): Promise<T> {
+    const headers = await this.getAuthHeader(expectedUserId);
+    const controller = method === "POST" ? new AbortController() : undefined;
+    // Some mobile response readers ignore abort after headers arrive.
+    let timeout: ReturnType<typeof setTimeout> | undefined;
+    const deadline = controller && new Promise<never>((_, reject) => {
+      timeout = setTimeout(() => {
+        controller.abort();
+        reject(new Error("Timeout"));
+      }, 30000);
     });
 
-    if (!response.ok) {
-      const error = await response.text();
-      throw new Error(`API Error: ${response.statusText} - ${error}`);
-    }
-
-    return response.json();
-  }
-
-  async post<T>(endpoint: string, data?: any): Promise<T> {
-    const headers = await this.getAuthHeader();
-
-    // Add timeout
-    const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 30000); // 30 second timeout
-
+    let status: number;
     try {
-      const response = await fetch(`${API_BASE}${endpoint}`, {
-        method: "POST",
+      const pending = fetch(`${API_BASE}${endpoint}`, {
+        method,
         headers,
         body: JSON.stringify(data),
-        signal: controller.signal,
+        signal: controller?.signal,
       });
-
-      clearTimeout(timeoutId);
-
-      if (!response.ok) {
-        const error = await response.text();
-        console.error(`[ApiClient] Error response:`, error);
-        throw new Error(`API Error: ${response.statusText} - ${error}`);
+      const response = await (deadline ? Promise.race([pending, deadline]) : pending);
+      if (response.ok) {
+        const body = response.json();
+        return await (deadline ? Promise.race([body, deadline]) : body);
       }
-
-      const json = await response.json();
-
-      return json;
-    } catch (error) {
-      clearTimeout(timeoutId);
-      if (error instanceof Error && error.name === "AbortError") {
+      // Error bodies and status text may contain private server details.
+      status = response.status;
+    } catch {
+      if (controller?.signal.aborted) {
         throw new Error("Request timed out after 30 seconds");
       }
-      throw error;
+      throw new Error("Unable to complete API request");
+    } finally {
+      if (timeout !== undefined) clearTimeout(timeout);
     }
+    throw new Error(`API Error: ${status}`);
   }
 
-  async put<T>(endpoint: string, data?: any): Promise<T> {
-    const headers = await this.getAuthHeader();
-    const response = await fetch(`${API_BASE}${endpoint}`, {
-      method: "PUT",
-      headers,
-      body: JSON.stringify(data),
-    });
-
-    if (!response.ok) {
-      const error = await response.text();
-      throw new Error(`API Error: ${response.statusText} - ${error}`);
-    }
-
-    return response.json();
+  get<T>(endpoint: string): Promise<T> {
+    return this.request<T>("GET", endpoint);
   }
 
-  async delete<T>(endpoint: string): Promise<T> {
-    const headers = await this.getAuthHeader();
-    const response = await fetch(`${API_BASE}${endpoint}`, {
-      method: "DELETE",
-      headers,
-    });
+  post<T>(endpoint: string, data?: unknown, expectedUserId?: string): Promise<T> {
+    return this.request<T>("POST", endpoint, data, expectedUserId);
+  }
 
-    if (!response.ok) {
-      const error = await response.text();
-      throw new Error(`API Error: ${response.statusText} - ${error}`);
-    }
+  put<T>(endpoint: string, data?: unknown): Promise<T> {
+    return this.request<T>("PUT", endpoint, data);
+  }
 
-    return response.json();
+  delete<T>(endpoint: string): Promise<T> {
+    return this.request<T>("DELETE", endpoint);
   }
 }
 

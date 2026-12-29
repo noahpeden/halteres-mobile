@@ -1,0 +1,31 @@
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const vm = require('node:vm');
+const ts = require('typescript');
+const source = fs.readFileSync(path.join(__dirname, '../components/auth/GoogleSignIn.tsx'), 'utf8');
+const compiled = ts.transpileModule(source, { compilerOptions: { jsx: ts.JsxEmit.ReactJSX, module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 } }).outputText;
+function harness({ url = 'https://example.invalid/oauth', result = { type: 'cancel' } } = {}) {
+  const alerts = [], sessions = [], browsers = [], options = [];
+  const node = (type, props) => ({ type, props });
+  const modules = {};
+  modules['react/jsx-runtime'] = { jsx: node, jsxs: node };
+  modules.react = { useState: () => [false, () => {}] };
+  modules['expo-auth-session'] = { makeRedirectUri: () => 'halteres://auth/callback' };
+  modules['expo-web-browser'] = { maybeCompleteAuthSession() {}, openAuthSessionAsync: async (...args) => { browsers.push(args); return result; } };
+  modules['react-native'] = { Alert: { alert: (...args) => alerts.push(args) }, StyleSheet: { create: x => x }, View: 'View' };
+  modules['react-native-paper'] = { Button: 'Button', Text: 'Text' };
+  modules['react-native-svg'] = { __esModule: true, default: 'Svg', Path: 'Path' };
+  modules['@/lib/auth/socialAuth'] = { SHOW_GOOGLE_SIGN_IN: true };
+  modules['@/lib/supabase/client'] = { supabase: { auth: { signInWithOAuth: async o => { options.push(o); return { data: { url }, error: null }; }, setSession: async s => { sessions.push(s); return { error: null }; } } } };
+  const sandbox = { exports: {}, require: name => { if (!modules[name]) throw new Error('Unexpected import: ' + name); return modules[name]; }, URLSearchParams, console: { log() {}, error() {} } };
+  vm.runInNewContext(compiled, sandbox);
+  const tree = sandbox.exports.GoogleSignIn();
+  const button = tree.props.children.find(child => child.type === 'Button');
+  return { press: button.props.onPress, alerts, sessions, browsers, options };
+}
+test('missing OAuth URL reports an error', async () => { const h = harness({ url: null }); await h.press(); assert.match(h.alerts[0][1], /Unable to start/); assert.equal(h.browsers.length, 0); });
+test('incomplete callback reports an error without a session', async () => { const h = harness({ result: { type: 'success', url: 'halteres://auth/callback#access_token=fake' } }); await h.press(); assert.match(h.alerts[0][1], /did not complete/); assert.equal(h.sessions.length, 0); });
+test('synthetic complete callback sets a session', async () => { const h = harness({ result: { type: 'success', url: 'halteres://auth/callback#access_token=fake-access&refresh_token=fake-refresh' } }); await h.press(); assert.equal(h.sessions.length, 1); assert.equal(h.sessions[0].access_token, 'fake-access'); assert.equal(h.sessions[0].refresh_token, 'fake-refresh'); assert.equal(h.alerts.length, 0); });
+test('cancel does not report an error or set a session', async () => { const h = harness(); await h.press(); assert.equal(h.alerts.length, 0); assert.equal(h.sessions.length, 0); });

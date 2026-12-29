@@ -1,3 +1,5 @@
+import { useUnitSystem } from "@/components/providers/UnitSystemProvider";
+import { formatWeightForSystem } from "@/lib/resultWeightDisplay";
 import { useRouter } from "expo-router";
 import { ChevronRight } from "lucide-react-native";
 import { useCallback, useContext, useEffect, useState } from "react";
@@ -46,6 +48,7 @@ const FILTERS: { value: Filter; label: string }[] = [
 ];
 
 export default function HistoryScreen() {
+  const { system: displayUnits } = useUnitSystem();
   const { user } = useContext(AuthContext);
   const router = useRouter();
   const [results, setResults] = useState<Result[]>([]);
@@ -224,7 +227,7 @@ export default function HistoryScreen() {
                       ) : null}
                     </View>
                     <View style={styles.rowRight}>
-                      <AppText variant="title">{result.displayValue}</AppText>
+                      <AppText variant="title">{result.result_type === "weight" ? formatWeightForSystem(result.weight_kg, displayUnits, result.displayValue) : result.displayValue}</AppText>
                       <AppText variant="eyebrow">{result.scale}</AppText>
                     </View>
                     <ChevronRight size={16} color={palette.inkFaint} />
