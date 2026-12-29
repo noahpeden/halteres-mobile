@@ -44,7 +44,7 @@ export function UnitSystemProvider({ children }: { children: ReactNode }) {
       const stored = await ordered(() => AsyncStorage.getItem(KEY));
       if (!mounted.current || generation !== epoch.current) return;
       if (stored !== null && stored !== "metric" && stored !== "imperial") throw new Error("Invalid unit preference");
-      setSystemValue(stored ?? "metric");
+      setSystemValue(stored ?? "imperial");
       phaseRef.current = "ready";
       setPhase("ready");
     } catch {

@@ -11,6 +11,7 @@ import {
 import { useAthleteProfile } from "@/hooks/useAthleteProfile";
 import { palette } from "@/lib/theme";
 import { prepareProfileEdit } from "@/lib/profileEdit";
+import { useUnitSystem } from "@/components/providers/UnitSystemProvider";
 import { measurementLabel, type UnitSystem } from "@/lib/measurements";
 import { makeProfileMeasurementDrafts, editProfileMeasurementDraft, switchProfileMeasurementDrafts, prepareProfileMeasurementDrafts } from "@/lib/profileMeasurementDraft";
 
@@ -59,8 +60,9 @@ export default function AthleteOnboardingModal({
 
   const [initialFormData] = useState(formData);
   const [validationError, setValidationError] = useState<string | null>(null);
-  const [measurementUnits, setMeasurementUnits] = useState<UnitSystem>("metric");
-  const [measurementDrafts, setMeasurementDrafts] = useState(() => makeProfileMeasurementDrafts(initialFormData, "metric"));
+  const { system: preferredUnits, setSystem: savePreferredUnits } = useUnitSystem();
+  const [measurementUnits, setMeasurementUnits] = useState<UnitSystem>(preferredUnits ?? "imperial");
+  const [measurementDrafts, setMeasurementDrafts] = useState(() => makeProfileMeasurementDrafts(initialFormData, measurementUnits));
 
   const switchUnits = (next: UnitSystem) => {
     if (!measurementDrafts) return;
@@ -72,6 +74,7 @@ export default function AthleteOnboardingModal({
     setMeasurementDrafts(switched);
     setMeasurementUnits(next);
     setValidationError(null);
+    void savePreferredUnits(next);
   };
 
   const validate = () => {
@@ -193,7 +196,7 @@ export default function AthleteOnboardingModal({
               Optional: Add your current PRs to personalize your experience
             </Text>
 
-            <Text variant="titleSmall">Units for these entries only</Text>
+            <Text variant="titleSmall">Units</Text>
           <View style={{ flexDirection: "row", gap: 8 }}>
             <Button mode={measurementUnits === "metric" ? "contained" : "outlined"} disabled={!measurementDrafts || saving} accessibilityState={{ selected: measurementUnits === "metric" }} onPress={() => switchUnits("metric")}>Metric (kg, cm)</Button>
             <Button mode={measurementUnits === "imperial" ? "contained" : "outlined"} disabled={!measurementDrafts || saving} accessibilityState={{ selected: measurementUnits === "imperial" }} onPress={() => switchUnits("imperial")}>Imperial (lb, in)</Button>

@@ -116,16 +116,16 @@ test('ready imperial preference seeds the form', () => {
 });
 test('late preference applies only before interaction', async () => {
  const untouched = harness(null, null);
- assert.equal(untouched.weight().props.label, 'Weight (kg)');
- untouched.setPreference('imperial'); untouched.all();
  assert.equal(untouched.weight().props.label, 'Weight (lb)');
+ untouched.setPreference('metric'); untouched.all();
+ assert.equal(untouched.weight().props.label, 'Weight (kg)');
  const edited = harness(null, null);
  edited.weight().props.onChangeText('50');
- edited.setPreference('imperial'); edited.all();
- assert.equal(edited.weight().props.label, 'Weight (kg)');
+ edited.setPreference('metric'); edited.all();
+ assert.equal(edited.weight().props.label, 'Weight (lb)');
  assert.equal(edited.weight().props.value, '50');
  await edited.save().props.onPress();
- assert.equal(edited.writes[0].weight_kg, 50);
+ assert.ok(Math.abs(edited.writes[0].weight_kg - 22.6796185) < 1e-9);
 });
 test('manual unit choice wins over a late preference', async () => {
   const h = harness(null, null);

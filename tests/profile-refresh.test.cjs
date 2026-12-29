@@ -70,8 +70,11 @@ function harness(runtime = {}) {
       };
     },
   };
+  let cacheClears = 0;
+  const queryClient = { clear: () => { cacheClears++; } };
   const modules = {
     react: runtime.react ?? react,
+    "@tanstack/react-query": { useQueryClient: () => queryClient },
     "react/jsx-runtime": runtime.jsx ?? { jsx: (_, props) => props },
     "@/lib/ai/aiConsent": { useAIConsentStore: { getState: () => ({ setAccount() {} }) } },
     "@/lib/supabase/client": { supabase },
@@ -106,6 +109,7 @@ function harness(runtime = {}) {
     render,
     reads,
     setPost(callback) { post = callback; },
+    cacheClears: () => cacheClears,
     session(id) { authChanged(id ? "SIGNED_IN" : "SIGNED_OUT", id ? { user: { id } } : null); },
     save() { return render().updateProfile({ onboarding_completed: true }, "first"); },
   };
@@ -331,4 +335,16 @@ test("React scheduling invalidates confirmations between publication and consump
   await act(async () => root.unmount());
   assert.equal(app.reads.at(-1).signal.aborted, true);
   assert.equal((await pending).success, false);
+});
+
+test("cached rows are dropped when the account changes, not on token refresh", async () => {
+  const app = harness();
+  app.session("first");
+  const afterSignIn = app.cacheClears();
+  app.session("first");
+  assert.equal(app.cacheClears(), afterSignIn);
+  app.session("second");
+  assert.equal(app.cacheClears(), afterSignIn + 1);
+  app.session(null);
+  assert.equal(app.cacheClears(), afterSignIn + 2);
 });

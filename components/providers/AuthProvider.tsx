@@ -1,5 +1,6 @@
 import { useAIConsentStore } from "@/lib/ai/aiConsent";
 import type { Session, User } from "@supabase/supabase-js";
+import { useQueryClient } from "@tanstack/react-query";
 import {
   createContext,
   type PropsWithChildren,
@@ -90,6 +91,7 @@ export const AuthContext = createContext<AuthContextType>({
 });
 
 export function AuthProvider({ children }: PropsWithChildren) {
+  const queryClient = useQueryClient();
   const [session, setSession] = useState<Session | null>(null);
   const user = session?.user ?? null;
   const [isLoading, setIsLoading] = useState(true);
@@ -150,6 +152,8 @@ export function AuthProvider({ children }: PropsWithChildren) {
       if ((profileOwnerRef.current?.userId ?? null) !== nextId) {
         profileRequestRef.current?.abort();
         profileRequestRef.current = null;
+        // Cached programs and clients belong to the previous account.
+        queryClient.clear();
         profileOwnerRef.current = nextId ? { userId: nextId, generation: ++generationRef.current } : null;
         setProfileOwner(profileOwnerRef.current);
         setProfileState(null);
@@ -177,7 +181,7 @@ export function AuthProvider({ children }: PropsWithChildren) {
       profileRequestRef.current = null;
       subscription.unsubscribe();
     };
-  }, [fetchProfile]);
+  }, [fetchProfile, queryClient]);
 
   const signIn = async (email: string, password: string) => {
     const { error } = await supabase.auth.signInWithPassword({

@@ -16,16 +16,17 @@ const units = load('lib/measurements.ts');
 const measurementDraft = load('lib/measurementDraft.ts', { './measurements': units });
 const profileMeasurementDraft = load('lib/profileMeasurementDraft.ts', { './measurementDraft': measurementDraft });
 const profileEdit = load('lib/profileEdit.ts');
-function harness(success, loading = false, error = null, profile = { display_name: 'Synthetic' }) {
+function harness(success, loading = false, error = null, profile = { display_name: 'Synthetic' }, preference = 'imperial', step = 3) {
   let index = 0, completed = 0;
-  const calls = [], owners = [];
+  const calls = [], owners = [], savedUnits = [];
   const jsx = (type, props) => ({ type, props: props || {} });
   const modules = {
     '@/lib/profileEdit': profileEdit,
+    '@/components/providers/UnitSystemProvider': { useUnitSystem: () => ({ system: preference, setSystem: async next => { savedUnits.push(next); return true; } }) },
     '@/lib/measurements': units,
     '@/lib/profileMeasurementDraft': profileMeasurementDraft,
     'react/jsx-runtime': { jsx, jsxs: jsx },
-    react: { useState: initial => [index++ === 0 ? 3 : typeof initial === 'function' ? initial() : initial, () => {}] },
+    react: { useState: initial => [index++ === 0 ? step : typeof initial === 'function' ? initial() : initial, () => {}] },
     'react-native': { Modal: 'Modal', ScrollView: 'ScrollView', View: 'View', StyleSheet: { create: styles => styles } },
     'react-native-paper': { Button: 'Button', ProgressBar: 'ProgressBar', Surface: 'Surface', Text: 'Text', TextInput: 'TextInput' },
     'lucide-react-native': { Check: 'Check' },
@@ -35,7 +36,7 @@ function harness(success, loading = false, error = null, profile = { display_nam
   const sandbox = { exports: {}, require: name => { if (!(name in modules)) throw new Error('Unexpected import: ' + name); return modules[name]; } };
   vm.runInNewContext(compiled, sandbox);
   const tree = sandbox.exports.default({ ownerId: 'synthetic-owner', profile, gymName: '', visible: true, onComplete: () => { completed++; } });
-  return { tree, calls, owners, completed: () => completed };
+  return { tree, calls, owners, savedUnits, completed: () => completed };
 }
 function nodes(value) {
   if (Array.isArray(value)) return value.flatMap(nodes);
@@ -68,4 +69,14 @@ test('save button is disabled and loading while the hook reports saving', () => 
   const button = go(harness(false, true).tree);
   assert.equal(button.props.disabled, true);
   assert.equal(button.props.loading, true);
+});
+test('baseline step follows the unit preference and saves a change app-wide', () => {
+  const label = h => nodes(h.tree).find(n => n.type === 'TextInput').props.label;
+  const start = preference => harness(true, false, null, undefined, preference, 2);
+  assert.equal(label(start('metric')), 'Squat 1RM (kg)');
+  assert.equal(label(start(null)), 'Squat 1RM (lb)');
+  const h = start('imperial');
+  assert.equal(label(h), 'Squat 1RM (lb)');
+  nodes(h.tree).find(n => n.type === 'Button' && n.props.children === 'Metric (kg, cm)').props.onPress();
+  assert.deepEqual(h.savedUnits, ['metric']);
 });

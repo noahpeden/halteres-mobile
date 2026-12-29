@@ -130,7 +130,7 @@ export default function ResultEntryForm({
   const weightTouched = useRef(false);
   const initialWeight = existingResult?.weight_kg == null ? null : Number(existingResult.weight_kg);
   const [weightDraft, setWeightDraft] = useState(() => {
-    const draft = makeMeasurementDraft(initialWeight, "weight", preferredUnits ?? "metric");
+    const draft = makeMeasurementDraft(initialWeight, "weight", preferredUnits ?? "imperial");
     return initialWeight === 0 ? { ...draft, text: "0", canonical: 0, valid: true } : draft;
   });
   useEffect(() => {
@@ -389,7 +389,6 @@ export default function ResultEntryForm({
                 style={styles.wideInput}
               />
             </View>
-            <Text variant="bodySmall">Stored in kg; other screens may show kg.</Text>
           </View>
         )}
   

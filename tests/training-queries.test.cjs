@@ -90,7 +90,7 @@ function fixture() {
   supabase.auth = { getUser: async () => ({ data: { user } }) };
   const state = {};
   const context = {
-    supabase, user, userId: user.id, programId: "program", loadGeneration: { current: 0 },
+    supabase, user, account: user, userId: user.id, programId: "program", loadGeneration: { current: 0 },
     Date: Clock, weekStart: trainingWeek("2027-01-03")[0], shiftDay, localDay: () => "2026-12-29",
     formatResult: () => "", reviewCycle: (workouts, results) => ({ workouts, results }),
   };
@@ -330,4 +330,11 @@ test("Programs offers retry on failure and the first-cycle prompt only after emp
   await list.render().button("Try again").onPress();
   assert.equal(attempts, 1);
   assert.ok(list.render().labels.includes("Your first cycle"));
+});
+
+test("Programs refuses to cache another account's rows", async () => {
+  const f = fixture();
+  f.supabase.auth.getUser = async () => ({ data: { user: { id: "someone-else" } } });
+  await assert.rejects(f.run(programs), /Account changed/);
+  assert.equal(f.requests.length, 0);
 });
